@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ir } from '../app/nav';
+import { ir, useRota } from '../app/nav';
 import { abrirOS, buscarVeiculosEClientes, cadastroFinal, faltasCadastroCliente, recomendacoesAbertas, temTermoCambio, validarNovaOS, type CadastroCliente, type NovaOSInput } from '../data/api';
 import { CIDADES_SUGERIDAS, COMO_CONHECEU, RECOMENDACAO, RESPOSTA_CLIENTE, SERVICO_KEYS, SERVICOS, servicoAplicavel } from '../domain/catalogo';
 import { ANOS, MARCAS, MARCAS_MODELOS, OUTRO } from '../domain/veiculosCatalogo';
@@ -34,6 +34,8 @@ interface Form {
   documento?: string;
   /** "Foi incluído na planilha de vendas?" Nunca vem do rascunho: tem que marcar na hora. */
   planilha?: boolean;
+  /** Troca do câmbio vendida a partir da OS de inspeção (a recomendação da inspeção fica como aceita). */
+  inspecaoOsId?: string;
 }
 
 const VAZIO = (vendedorId: string): Form => ({
@@ -44,8 +46,16 @@ const VAZIO = (vendedorId: string): Form => ({
 export function NovaOS({ u }: { u: Usuario }) {
   const db = useDB();
   const vendedores = db.usuarios.filter(x => (x.role === 'vendedor' || x.role === 'lider' || x.role === 'direcao') && x.ativo);
-  const [f, setF] = useState<Form>(() => VAZIO(u.role === 'vendedor' ? u.id : ''));
-  const [rascunho, setRascunho] = useState<Form | null>(() => { try { const r = localStorage.getItem(RASCUNHO); return r ? JSON.parse(r) : null; } catch { return null; } });
+  const { query } = useRota();
+  const [f, setF] = useState<Form>(() => {
+    const base = VAZIO(u.role === 'vendedor' ? u.id : '');
+    // "Abrir OS da troca" a partir da inspeção do câmbio: já vem com o veículo e a troca do fluido marcada.
+    const insp = db.os.find(o => o.id === query.get('inspecao'));
+    return insp && db.veiculos.some(v => v.id === insp.veiculoId)
+      ? { ...base, veiculoId: insp.veiculoId, servicos: { cambioAutomatico: {} }, inspecaoOsId: insp.id }
+      : base;
+  });
+  const [rascunho, setRascunho] = useState<Form | null>(() => { if (f.inspecaoOsId) return null; try { const r = localStorage.getItem(RASCUNHO); return r ? JSON.parse(r) : null; } catch { return null; } });
   const [salvoLocal, setSalvoLocal] = useState<SaveState>('ocioso');
   const [tentou, setTentou] = useState(false);
   const acao = useAcao();
@@ -98,6 +108,7 @@ export function NovaOS({ u }: { u: Usuario }) {
     servicos: retorno ? [] : Object.entries(f.servicos).filter(([key]) => servicoAplicavel(key as ServicoKey, cambioAtual))
       .map(([key, d]) => ({ key: key as ServicoKey, ...d, origem: 'balcao', executado: false }) as ServicoOS),
     valorInicial: retorno ? 0 : lerReais(f.valor),
+    inspecaoOsId: retorno ? undefined : f.inspecaoOsId,
     naoFazerTesteFreio: (!retorno && f.naoTesteFreio && temFreio) || undefined,
     naoFazerTesteCambio: (!retorno && f.naoTesteCambio && temCambio) || undefined,
     planilhaVendas: !retorno && !!f.planilha,
@@ -326,6 +337,15 @@ export function NovaOS({ u }: { u: Usuario }) {
             </div>
           </div>
         ))}
+        {!!f.servicos.inspecaoCambio && (
+          <div style={{ marginBottom: 10 }} data-aviso-inspecao>
+            <Alerta tipo="info">Inspeção do óleo do câmbio: cobrar de R$ 80 a R$ 150. O checklist é só do fluido do câmbio, vazamentos e coxim.
+              Se o carro veio só para o teste, desmarque a troca de óleo e o filtro. Se precisar trocar o fluido, abra depois uma OS de troca (com termo de garantia).</Alerta>
+          </div>
+        )}
+        {f.inspecaoOsId && (
+          <div style={{ marginBottom: 10 }}><Alerta tipo="info">Troca do câmbio vendida a partir da inspeção da OS #{db.os.find(o => o.id === f.inspecaoOsId)?.numero}. Confira os serviços, os litros e o valor.</Alerta></div>
+        )}
         {pedeDocumento && (
           <div style={{ marginBottom: 10 }}>
             <Field rotulo="CPF ou CNPJ do cliente" obrigatorio htmlFor="cli-doc" dica="Câmbio automático: vai preenchido no termo de garantia que o cliente assina."

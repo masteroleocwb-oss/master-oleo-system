@@ -8,6 +8,7 @@ import {
   abrirOS, acaoOcorrencia, adicionarEvidencia, adicionarFotoRetorno, auditarChecklist, buscarVeiculosEClientes, concluirChecklist, corrigirPlaca, ErroValidacao,
   filaRodizio, finalizarOS, finalizarRetorno, garantirChecklist, gerarLink, iniciarOS, obterRelatorioPublico, ocultarItemPara, pausarOS, previsaoFila, projetarRelatorio, proximoDaFila,
   recomendacoesAbertas, definirPedidoOlist, editarOS, devolverOS, registrarItemChecklist, retomarOS, revogarLink, salvarRetorno, setStatusRodizio, valoresOS, ajustarUpsell, fatorUpsellPara, upsellDosItens,
+  tratarOportunidade, validarNovaOS,
 } from './api';
 import { indicadoresMecanico, volumetria } from './metricas';
 import { gerarSeed } from './seed';
@@ -721,5 +722,55 @@ describe('Câmbio automático: CPF/CNPJ e termo de garantia; planilha de vendas'
     expect(html).toContain('1ª VIA — CLIENTE');
     expect(html).toContain('2ª VIA — MASTER ÓLEO');
     expect(Date.parse(validadeGarantia(o)) - Date.parse(o.abertaEm)).toBe(90 * 864e5);
+  });
+});
+
+describe('inspeção do óleo do câmbio automático', () => {
+  const auto = () => getDB().veiculos.find(v => v.cambio === 'automatico')!;
+  const manual = () => getDB().veiculos.find(v => v.cambio === 'manual')!;
+  const abrirInspecao = (veiculoId: string) => abrirOS(U('u_ven'), { veiculoId, vendedorId: 'u_ven', kmPorMes: 1200, servicos: [{ key: 'inspecaoCambio', origem: 'balcao', executado: false }], valorInicial: 120, planilhaVendas: true, pedidoOlist: '300400' });
+  const assumir = async (osId: string) => {
+    const d = getDB();
+    const livre = d.usuarios.find(u => u.role === 'mecanico' && u.ativo && !d.os.some(o => o.mecanicoId === u.id && o.status === 'andamento') && d.rodizio.status[u.id] !== 'almoco')!;
+    await setStatusRodizio(U('u_lid'), livre.id, 'disponivel');
+    await iniciarOS(U('u_lid'), osId, livre.id, 'Inspeção do câmbio');
+    return livre;
+  };
+
+  it('não pede CPF nem termo; só câmbio automático; não junta com a troca', async () => {
+    const os = await abrirInspecao(auto().id);
+    expect(os.servicos.map(s => s.key)).toEqual(['inspecaoCambio']);
+    await expect(abrirInspecao(manual().id)).rejects.toThrow(/só para câmbio automático/);
+    const erros = validarNovaOS({ veiculoId: auto().id, vendedorId: 'u_ven', kmPorMes: 1000, planilhaVendas: true, valorInicial: 100,
+      servicos: [{ key: 'inspecaoCambio', origem: 'balcao', executado: false }, { key: 'cambioAutomatico', quantidade: '8', carter: '4', marca: 'ATF', origem: 'balcao', executado: false }] });
+    expect(erros.join(' ')).toMatch(/escolha só um/);
+  });
+
+  it('checklist só com fluido do câmbio, vazamentos e coxim; a troca não vira upsell nesta OS e a OS da troca fecha a recomendação', async () => {
+    const os = await abrirInspecao(auto().id);
+    const mec = await assumir(os.id);
+    const c = getDB().checklists.find(x => x.osId === os.id)!;
+    expect(c.defs.map(d => d.id)).toEqual(['fluido_cambio', 'vazamento_cambio', 'coxim_cambio']);
+    await adicionarEvidencia(U(mec.id), c.id, 'fluido_cambio', { url: 'data:,', demo: true });
+    await registrarItemChecklist(U(mec.id), c.id, 'fluido_cambio', 'prioritario', { recomendacao: 'Fluido escuro: trocar agora' });
+    await registrarItemChecklist(U(mec.id), c.id, 'vazamento_cambio', 'ok', {});
+    await registrarItemChecklist(U(mec.id), c.id, 'coxim_cambio', 'ok', {});
+    await concluirChecklist(U(mec.id), c.id);
+    const op = getDB().oportunidades.find(o => o.osId === os.id && o.itemDefId === 'fluido_cambio')!;
+    expect(op.servicoKey).toBe('cambioAutomatico');
+    await expect(tratarOportunidade(U('u_ven'), op.id, 'aceita', { valor: 900 })).rejects.toThrow(/inspeção/);
+    const v = getDB().veiculos.find(x => x.id === os.veiculoId)!;
+    const base = { km: (v.kmAtual || 0) + 100, servicos: [{ key: 'inspecaoCambio' as const, executado: true }], proximas: [] };
+    await expect(finalizarOS(U(mec.id), os.id, { ...base, adicionais: [{ key: 'cambioAutomatico', valor: 900 }] })).rejects.toThrow(/inspeção/);
+    await finalizarOS(U(mec.id), os.id, base);
+    const fim = getDB().os.find(o => o.id === os.id)!;
+    expect(valoresOS(fim)).toMatchObject({ total: 120, upsell: 0, fezUpsell: false });
+    const troca = await abrirOS(U('u_ven'), { veiculoId: v.id, vendedorId: 'u_ven', kmPorMes: 1200, planilhaVendas: true, valorInicial: 1300, inspecaoOsId: os.id, pedidoOlist: '300401',
+      completarCliente: { documento: '52998224725' },
+      servicos: [{ key: 'cambioAutomatico', quantidade: '8', carter: '4', marca: 'ATF', origem: 'balcao', executado: false }] });
+    expect(troca.servicos[0].origem).toBe('balcao');
+    const depois = getDB().oportunidades.find(o => o.id === op.id)!;
+    expect(depois.situacao).toBe('aceita');
+    expect(depois.historico.at(-1)?.obs).toBe(`Troca aberta na OS #${troca.numero}`);
   });
 });

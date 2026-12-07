@@ -12,6 +12,7 @@ export const SERVICOS: Record<ServicoKey, { nome: string; campos: ('marca' | 'qu
   cambioManual: { nome: 'Troca de óleo do câmbio manual', campos: ['marca', 'quantidade'] },
   cambioAutomatico: { nome: 'Troca de fluido do câmbio automático', campos: ['marca', 'quantidade', 'carter', 'codigo'] },
   trocadorCalor: { nome: 'Trocador de calor', campos: [] },
+  inspecaoCambio: { nome: 'Inspeção do óleo do câmbio automático', campos: [] },
   difDianteiro: { nome: 'Óleo do diferencial dianteiro', campos: ['marca', 'quantidade'] },
   difTraseiro: { nome: 'Óleo do diferencial traseiro', campos: ['marca', 'quantidade'] },
   caixaTransferencia: { nome: 'Óleo da caixa de transferência', campos: ['marca', 'quantidade'] },
@@ -80,6 +81,24 @@ export const CATALOGO_INICIAL: ItemInspecaoDef[] = [
   item({ id: 'diferencial', grupo: 'Demais itens', nome: 'Diferencial / caixa de transferência', tipo: 'visual', fonte: 'catalogo_atual', servicoRelacionado: 'difTraseiro',
     instrucao: 'Só em veículos com diferencial ou tração 4x4: procure vazamentos nos retentores.', fotoObrigatoriaEm: ['prioritario'] }),
 ];
+
+/**
+ * OS de inspeção do óleo do câmbio automático (teste cobrado, R$ 80 a R$ 150): o checklist tem só o fluido do câmbio,
+ * os vazamentos e o coxim (direção, 07/12/2026). Se precisar trocar, o vendedor abre outra OS de troca (com termo):
+ * a troca nunca entra como upsell na OS da inspeção.
+ */
+export const ITENS_INSPECAO_CAMBIO = ['fluido_cambio', 'vazamento_cambio', 'coxim_cambio'];
+export const ITEM_VAZAMENTO_CAMBIO: ItemInspecaoDef = item({ id: 'vazamento_cambio', grupo: 'Câmbio', nome: 'Vazamentos do câmbio', tipo: 'visual', fonte: 'pedido_direcao',
+  aplicavelA: { cambio: 'automatico' }, instrucao: 'Com o carro no elevador, procure vazamento no cárter, nos retentores, nas mangueiras e no trocador de calor do câmbio.',
+  fotoObrigatoriaEm: ['atencao', 'prioritario'] });
+export const ehInspecaoCambio = (os: Pick<OrdemServico, 'servicos'>) => os.servicos.some(s => s.key === 'inspecaoCambio');
+/** Catálogo usado no checklist da OS: inspeção sozinha → só os 3 itens; inspeção com outros serviços → catálogo + vazamentos. */
+export const catalogoDaOS = (catalogo: ItemInspecaoDef[], os: Pick<OrdemServico, 'servicos'>): ItemInspecaoDef[] => {
+  if (!ehInspecaoCambio(os)) return catalogo;
+  const comVazamento = catalogo.some(d => d.id === ITEM_VAZAMENTO_CAMBIO.id) ? catalogo : [...catalogo, ITEM_VAZAMENTO_CAMBIO];
+  if (os.servicos.some(s => s.key !== 'inspecaoCambio')) return comVazamento;
+  return ITENS_INSPECAO_CAMBIO.map(id => comVazamento.find(d => d.id === id)).filter((d): d is ItemInspecaoDef => !!d).map(d => ({ ...d, ativo: true }));
+};
 
 /** Itens que a Master não faz mais: não viram recomendação para o vendedor, o mecânico nem o cliente. */
 export const ITENS_DESCONTINUADOS = ['pastilhas', 'discos'];
@@ -198,7 +217,7 @@ export const TIPOS_CAMBIO_AUTO: Record<TipoCambioAuto, { rotulo: string; km: num
 };
 
 export const servicoAplicavel = (k: ServicoKey, cambio?: 'manual' | 'automatico') =>
-  !cambio || !((k === 'cambioManual' && cambio === 'automatico') || (k === 'cambioAutomatico' && cambio === 'manual'));
+  !cambio || !((k === 'cambioManual' && cambio === 'automatico') || ((k === 'cambioAutomatico' || k === 'inspecaoCambio') && cambio === 'manual'));
 
 export const MOTIVO_PAUSA: Record<'peca' | 'aprovacao_cliente' | 'outro', string> = {
   peca: 'Aguardando peça',

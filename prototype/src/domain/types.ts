@@ -77,11 +77,14 @@ export interface Veiculo {
 
 export type StatusOS = 'aguardando' | 'andamento' | 'pausada' | 'concluido' | 'cancelada' | 'encerrada';
 
-/** Chaves dos serviços do sistema atual (preservadas) + trocador de calor (pedido da direção, 06/11/2026). */
+/**
+ * Chaves dos serviços do sistema atual (preservadas) + trocador de calor (pedido da direção, 06/11/2026)
+ * + inspeção do óleo do câmbio automático (teste cobrado; a troca, se precisar, é outra OS).
+ */
 export type ServicoKey =
   | 'oleoMotor' | 'fluidoFreio' | 'filtroOleo' | 'arMotor' | 'arCondicionado' | 'filtroCombustivel'
   | 'cambioManual' | 'cambioAutomatico' | 'difDianteiro' | 'difTraseiro' | 'caixaTransferencia'
-  | 'higienizacaoAC' | 'palhetas' | 'militec' | 'aditivo' | 'flush' | 'trocadorCalor';
+  | 'higienizacaoAC' | 'palhetas' | 'militec' | 'aditivo' | 'flush' | 'trocadorCalor' | 'inspecaoCambio';
 
 export type TipoCambioAuto = 'cvt' | 'automatico' | 'dct' | 'powershift' | 'dualogic';
 

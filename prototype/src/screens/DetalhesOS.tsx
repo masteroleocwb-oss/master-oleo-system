@@ -4,7 +4,7 @@ import { urlRelatorio } from '../domain/contato';
 import { ir, useRota } from '../app/nav';
 import { cancelarOS, decidirExcecao, DIAS_LINK_AUTOMATICO, encerrarOSEsquecida, definirPedidoOlist, podeEditarOS, definirVisibilidadeFoto, estadoLink, gerarLink, marcarNaoOferecer, nomeDe, projetarRelatorio, registrarCompartilhamento, registrarTermoImpresso, revogarLink, upsellDosItens, valoresOS } from '../data/api';
 import { imprimirTermoCambio, PRAZO_GARANTIA_CAMBIO_DIAS, validadeGarantia } from './TermoCambio';
-import { ESTADOS, GRUPOS, MOTIVO_PAUSA, SERVICOS, semTeste, TIPOS_CAMBIO_AUTO } from '../domain/catalogo';
+import { ehInspecaoCambio, ESTADOS, GRUPOS, ITENS_INSPECAO_CAMBIO, MOTIVO_PAUSA, SERVICOS, semTeste, TIPOS_CAMBIO_AUTO } from '../domain/catalogo';
 import { fotosAtivasDoItem, progresso } from '../domain/checklist';
 import { pode } from '../domain/permissions';
 import type { Compartilhamento, OrdemServico, Usuario } from '../domain/types';
@@ -49,6 +49,12 @@ export function DetalhesOS({ u, osId }: { u: Usuario; osId: string }) {
   };
   const pr = c ? progresso(c, db.evidencias) : null;
   const val = valoresOS(os);
+  // Inspeção do óleo do câmbio: o resultado fica em destaque e a troca (se o cliente fechar) é outra OS, aberta pelo vendedor.
+  const inspecao = ehInspecaoCambio(os) && !os.retornoDeOsId;
+  const itensInspecao = inspecao && c ? ITENS_INSPECAO_CAMBIO.map(id => ({ def: c.defs.find(d => d.id === id), it: c.itens[id] })).filter(x => x.def && x.it) : [];
+  const pedeTroca = itensInspecao.some(x => x.it!.estado === 'atencao' || x.it!.estado === 'prioritario');
+  const trocaAberta = db.oportunidades.find(o => o.osId === os.id && o.servicoKey === 'cambioAutomatico' && o.situacao === 'aceita');
+  const podeAbrirTroca = inspecao && pode(u, 'os.abrir') && os.status !== 'cancelada' && os.status !== 'encerrada' && !trocaAberta;
   const eventos = db.eventos.filter(e => e.entidadeId === os.id || (c && e.entidadeId === c.id) || db.evidencias.some(x => x.id === e.entidadeId && x.osId === os.id) || db.compartilhamentos.some(s => s.id === e.entidadeId && s.osId === os.id) || db.oportunidades.some(o => o.id === e.entidadeId && o.osId === os.id)).sort((a, b) => b.em.localeCompare(a.em));
   const souExecutor = os.mecanicoId === u.id;
   const origem = os.retornoDeOsId ? db.os.find(o => o.id === os.retornoDeOsId) : undefined;
@@ -85,6 +91,22 @@ export function DetalhesOS({ u, osId }: { u: Usuario; osId: string }) {
       {c?.solicitacaoExcecao?.status === 'pendente' && pode(u, 'checklist.autorizar_excecao') && <ExcecaoDecisao u={u} checklistId={c.id} motivo={c.solicitacaoExcecao.motivo} quem={nomeDe(db, c.solicitacaoExcecao.solicitadoPor)} pendentes={pr!.pendentes} />}
       {os.status === 'cancelada' && <div style={{ marginBottom: 12 }}><Alerta tipo="warn">OS cancelada: {os.canceladaMotivo}. Ela continua no histórico.</Alerta></div>}
       {os.status === 'encerrada' && os.canceladaMotivo && <div style={{ marginBottom: 12 }}><Alerta tipo="info">OS encerrada sem execução: {os.canceladaMotivo}. Não conta em faturamento nem comissão.</Alerta></div>}
+
+      {inspecao && (
+        <div style={{ marginBottom: 12 }} data-inspecao-cambio>
+          <Card titulo="Inspeção do óleo do câmbio automático" acao={podeAbrirTroca ? <Btn tamanho="sm" variante={pedeTroca ? undefined : 'sec'} onClick={() => ir(`/os/nova?inspecao=${os.id}`)} data-abrir-troca>Abrir OS da troca do câmbio</Btn> : undefined}>
+            {itensInspecao.length ? (
+              <div className="list">
+                {itensInspecao.map(({ def, it }) => (
+                  <div key={def!.id} className="li"><div style={{ flex: 1 }}><b>{def!.nome}</b>{it!.observacao && <div className="small muted">{it!.observacao}</div>}{it!.recomendacao && <div className="small">{it!.recomendacao}</div>}</div><EstadoBadge estado={it!.estado} /></div>
+                ))}
+              </div>
+            ) : <p className="small muted">O checklist (fluido do câmbio, vazamentos e coxim) aparece quando o lubrificador assumir a OS.</p>}
+            <p className="small muted" style={{ marginTop: 8 }}>A troca do fluido não entra nesta OS como upsell: se o cliente fechar, o vendedor abre a OS da troca, que gera o termo de garantia.</p>
+            {trocaAberta && <div style={{ marginTop: 8 }}><Alerta tipo="ok">Troca do câmbio já aberta: {trocaAberta.historico.filter(h => h.situacao === 'aceita').pop()?.obs || 'cliente aceitou'}.</Alerta></div>}
+          </Card>
+        </div>
+      )}
 
       <Tabs valor={aba} onChange={setAba} abas={[
         { v: 'resumo', r: 'Resumo' }, { v: 'checklist', r: 'Checklist' }, { v: 'fotos', r: `Fotos (${fotos.filter(f => !f.removida).length})` },

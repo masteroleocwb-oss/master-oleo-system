@@ -30,6 +30,7 @@ export const CAMPOS_LEGADO: Record<ServicoKey, { marca?: string; quantidade?: st
   aditivo: { marca: 'aditivoQual' },
   flush: { marca: 'flushDescricao' },
   trocadorCalor: {},
+  inspecaoCambio: {},
 };
 
 // ───────────────────────── Datas ─────────────────────────

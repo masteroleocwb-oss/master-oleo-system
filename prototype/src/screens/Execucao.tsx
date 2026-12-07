@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ir } from '../app/nav';
 import { finalizarOS, kmAnteriorMaior, pendenciasFinalizacao, type AdicionalInput, type FinalizarInput, type FotoKm, type ProximaInput } from '../data/api';
-import { ADICIONAIS, ESTADOS, ORIGEM_LABEL, RECOMENDACAO, RESPOSTA_CLIENTE, SERVICOS, servicoAplicavel, TIPOS_CAMBIO_AUTO } from '../domain/catalogo';
+import { ADICIONAIS, ehInspecaoCambio, ESTADOS, ORIGEM_LABEL, RECOMENDACAO, RESPOSTA_CLIENTE, SERVICOS, servicoAplicavel, TIPOS_CAMBIO_AUTO } from '../domain/catalogo';
 import { sugerirProxima, textoPrevisto } from '../domain/manutencao';
 import type { ServicoKey, TipoCambioAuto, Usuario } from '../domain/types';
 import { addMeses, agoraISO, fmtBRL, fmtData, fmtKm, lerReais } from '../domain/util';
@@ -92,7 +92,9 @@ export function Execucao({ u, osId }: { u: Usuario; osId: string }) {
     const it = itemId && c?.itens[itemId];
     return it && (it.estado === 'atencao' || it.estado === 'prioritario') ? `${c!.defs.find(d => d.id === itemId)?.nome}: ${ESTADOS[it.estado].curto}` : null;
   };
-  const adicionaisLista = ADICIONAIS.filter(a => servicoAplicavel(a.key, v.cambio) && !naOS.has(a.key))
+  // OS de inspeção do câmbio: a troca do fluido é outra OS (aberta pelo vendedor, com termo), nunca adicional da bancada.
+  const inspecao = ehInspecaoCambio(os);
+  const adicionaisLista = ADICIONAIS.filter(a => servicoAplicavel(a.key, v.cambio) && !naOS.has(a.key) && !(inspecao && a.key === 'cambioAutomatico'))
     .map(a => ({ ...a, motivo: indicacao(a.itemRelacionado) }))
     .sort((x, y) => Number(!!y.motivo) - Number(!!x.motivo));
   const valorNum = (x?: string) => lerReais(x) || undefined;
@@ -187,6 +189,7 @@ export function Execucao({ u, osId }: { u: Usuario; osId: string }) {
       )}
 
       <Card titulo="Adicionais oferecidos ao cliente">
+        {inspecao && <div style={{ marginBottom: 8 }} data-aviso-inspecao-bancada><Alerta tipo="info">OS de inspeção do câmbio: se o fluido precisa de troca, marque no checklist (Atenção ou Prioritário) e avise o vendedor. A troca é aberta numa OS nova, com termo de garantia, e não entra aqui como adicional.</Alerta></div>}
         <p className="small muted" style={{ marginBottom: 6 }}>Registre o que você ofereceu na bancada. Aceito vira serviço executado nesta OS e conta como adicional vendido (não precisa passar pelo vendedor). Os indicados pelo seu checklist aparecem primeiro.</p>
         {adicionaisLista.map(a => {
           const o = ofertas[a.id];

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { nomeDe, oportunidadePendente, servicoNaOS, tratarOportunidade } from '../data/api';
-import { ESTADOS, SERVICOS } from '../domain/catalogo';
+import { ehInspecaoCambio, ESTADOS, SERVICOS } from '../domain/catalogo';
+import { ir } from '../app/nav';
 import { pode } from '../domain/permissions';
 import type { Oportunidade, SituacaoOportunidade, Usuario } from '../domain/types';
 import { diaKey, fmtBRL, fmtDataHora, hojeKey, primeiroNome } from '../domain/util';
@@ -61,6 +62,8 @@ function OportunidadeSheet({ u, op, onClose }: { u: Usuario; op: Oportunidade; o
   const fotos = db.evidencias.filter(e => op.evidenciaIds.includes(e.id) && !e.removida);
   const jaNaOS = servicoNaOS(os, op.servicoKey);
   const podeTratar = pode(u, 'oportunidade.tratar') && op.situacao !== 'nao_oferecer' && op.situacao !== 'aceita' && !jaNaOS;
+  // Inspeção do câmbio: a troca do fluido é outra OS (com termo), nunca upsell da OS da inspeção.
+  const trocaDaInspecao = op.servicoKey === 'cambioAutomatico' && ehInspecaoCambio(os);
   const fazer = async (s: SituacaoOportunidade, msg: string) => {
     const r = await acao.executar(() => tratarOportunidade(u, op.id, s, { valor: Number(valor.replace(',', '.')) || undefined, obs }), msg);
     if (r !== undefined) onClose();
@@ -70,7 +73,9 @@ function OportunidadeSheet({ u, op, onClose }: { u: Usuario; op: Oportunidade; o
       {fotos.length > 0 && <div className="fotos" style={{ marginBottom: 12 }}>{fotos.map(f => <div key={f.id} className="foto"><FotoImg url={f.url} alt={f.legenda || ''} /><div className="cap">{f.legenda}</div></div>)}</div>}
       {op.servicoKey && <p className="small">Serviço relacionado: <b>{SERVICOS[op.servicoKey].nome}</b></p>}
       {jaNaOS && <div style={{ margin: '8px 0' }}><Alerta tipo="info">O cliente já contratou este serviço nesta OS: não precisa oferecer. As fotos ficam no checklist e no relatório.</Alerta></div>}
-      {os.status === 'concluido' && op.situacao !== 'aceita' && <div style={{ margin: '8px 0' }}><Alerta tipo="info">A OS já foi concluída. Se o cliente aceitar agora, abra uma nova OS para o serviço.</Alerta></div>}
+      {trocaDaInspecao && op.situacao !== 'aceita' && <div style={{ margin: '8px 0' }} data-op-inspecao><Alerta tipo="info">Veio da inspeção do câmbio. Se o cliente fechar a troca, abra a OS da troca: ela gera o termo de garantia e esta recomendação fica como aceita.</Alerta>
+        {pode(u, 'os.abrir') && <div style={{ marginTop: 8 }}><Btn onClick={() => ir(`/os/nova?inspecao=${os.id}`)} data-op-abrir-troca>Abrir OS da troca do câmbio</Btn></div>}</div>}
+      {os.status === 'concluido' && op.situacao !== 'aceita' && !trocaDaInspecao && <div style={{ margin: '8px 0' }}><Alerta tipo="info">A OS já foi concluída. Se o cliente aceitar agora, abra uma nova OS para o serviço.</Alerta></div>}
       {op.situacao === 'nao_oferecer' && <Alerta tipo="info">Frota com instrução de não oferecer. Registro mantido para o histórico do veículo.</Alerta>}
       {podeTratar && os.status !== 'concluido' && (
         <>
@@ -81,7 +86,7 @@ function OportunidadeSheet({ u, op, onClose }: { u: Usuario; op: Oportunidade; o
             {op.situacao === 'nova' && <Btn variante="sec" carregando={acao.ocupado} onClick={() => fazer('apresentada', 'Marcada como apresentada.')}>Apresentei ao cliente</Btn>}
             <Btn variante="sec" carregando={acao.ocupado} onClick={() => fazer('avaliar_depois', 'Fica para a próxima visita.')}>Avaliar depois</Btn>
             <Btn variante="danger" carregando={acao.ocupado} onClick={() => fazer('recusada', 'Recusa registrada.')}>Cliente recusou</Btn>
-            <Btn carregando={acao.ocupado} onClick={() => fazer('aceita', 'Aceita: serviço incluído na OS.')}>Cliente aceitou</Btn>
+            {!trocaDaInspecao && <Btn carregando={acao.ocupado} onClick={() => fazer('aceita', 'Aceita: serviço incluído na OS.')}>Cliente aceitou</Btn>}
           </div>
         </>
       )}

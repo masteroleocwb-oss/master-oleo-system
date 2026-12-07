@@ -153,4 +153,10 @@ describe('ponte com o sistema atual', () => {
     expect(legadoDeOS(os, undefined, undefined, nomes).trocadorCalor).toBe(true);
     expect(osDeLegado('doc8', legado, nomes).servicos.some(s => s.key === 'trocadorCalor')).toBe(false);
   });
+  it('inspeção do óleo do câmbio vai e volta do sistema atual', () => {
+    const nomes = new MapaNomes(usuarios);
+    const os = osDeLegado('doc9', { ...legado, inspecaoCambio: true }, nomes);
+    expect(os.servicos.some(s => s.key === 'inspecaoCambio' && s.origem === 'balcao')).toBe(true);
+    expect(legadoDeOS(os, undefined, undefined, nomes).inspecaoCambio).toBe(true);
+  });
 });

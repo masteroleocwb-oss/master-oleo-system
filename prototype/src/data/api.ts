@@ -1,7 +1,7 @@
 // Camada de serviço: toda leitura sensível e toda escrita passam por aqui.
 // Ela aplica as permissões (não basta esconder botões), registra a trilha de
 // auditoria e é o lugar que, no produto final, vira Security Rules + funções de servidor.
-import { ITENS_DESCONTINUADOS, SERVICOS, MOTIVO_PAUSA, servicoAplicavel, servicoResolveItem } from '../domain/catalogo';
+import { ITENS_DESCONTINUADOS, SERVICOS, MOTIVO_PAUSA, catalogoDaOS, ehInspecaoCambio, servicoAplicavel, servicoResolveItem } from '../domain/catalogo';
 import { defsAplicaveis, fotosAtivasDoItem, naoSeAplicaAprendido, novoChecklist, pendenciasParaConcluir, registrarItem, validarItem, type DadosItem, type Pendencia } from '../domain/checklist';
 import { aprovarVersao, descartarRascunho, proporVersao, transicaoOcorrencia, type AcaoOcorrencia } from '../domain/gestao';
 import { atendeOS, exigir, ErroPermissao, pode, podeAtenderCarros } from '../domain/permissions';
@@ -89,6 +89,8 @@ export interface NovaOSInput {
   naoFazerTesteCambio?: boolean;
   /** "Foi incluído na planilha de vendas?" — obrigatório marcar (menos no retorno). */
   planilhaVendas?: boolean;
+  /** Troca do câmbio aberta a partir de uma OS de inspeção: a recomendação da inspeção fica como aceita. */
+  inspecaoOsId?: string;
 }
 
 const preenchido = (x?: string) => (x?.trim() ? x.trim() : undefined);
@@ -136,6 +138,12 @@ export const validarNovaOS = (i: NovaOSInput, clienteAtual?: Partial<Cliente>): 
   }
   if (!retorno && !i.planilhaVendas) e.push('Confirme que a venda foi incluída na planilha de vendas.');
   if (!retorno && !i.servicos.length) e.push('Selecione pelo menos um serviço.');
+  if (!retorno && i.servicos.some(s => s.key === 'inspecaoCambio') && i.servicos.some(s => s.key === 'cambioAutomatico')) {
+    e.push('Inspeção e troca do fluido do câmbio na mesma OS: escolha só um. A inspeção é o teste; a troca é outra OS.');
+  }
+  if (!retorno && i.novoVeiculo && i.novoVeiculo.cambio !== 'automatico' && i.servicos.some(s => s.key === 'inspecaoCambio')) {
+    e.push('A inspeção do óleo do câmbio é só para câmbio automático.');
+  }
   const oleo = retorno ? undefined : i.servicos.find(s => s.key === 'oleoMotor');
   if (oleo) {
     const l = lerReais(oleo.quantidade);
@@ -199,6 +207,9 @@ export async function abrirOS(u: Usuario, i: NovaOSInput) {
       origem = osPorId(d, i.retornoDeOsId);
       if (origem.veiculoId !== veiculo.id || origem.status !== 'concluido') throw new ErroValidacao('O retorno precisa apontar para uma OS concluída deste veículo.');
     }
+    if (!i.retornoDeOsId && veiculo.cambio !== 'automatico' && i.servicos.some(s => s.key === 'inspecaoCambio')) {
+      throw new ErroValidacao('A inspeção do óleo do câmbio é só para câmbio automático.');
+    }
     const numero = Math.max(d.contadorOS, ...d.os.map(o => o.numero)) + 1;
     d.contadorOS = numero;
     const os: OrdemServico = {
@@ -210,6 +221,15 @@ export async function abrirOS(u: Usuario, i: NovaOSInput) {
     };
     d.os.push(os);
     evento(d, u.id, 'os.aberta', 'os', os.id, `OS #${numero} aberta para ${fmtPlaca(veiculo.placa)}${origem ? ` (retorno da OS #${origem.numero})` : ''}`);
+    // Troca do câmbio vendida depois da inspeção: a recomendação da inspeção vira "aceita" (sem upsell na OS da inspeção).
+    const insp = i.inspecaoOsId && !i.retornoDeOsId && os.servicos.some(s => s.key === 'cambioAutomatico') ? d.os.find(o => o.id === i.inspecaoOsId && o.veiculoId === veiculo.id) : undefined;
+    if (insp) {
+      for (const op of d.oportunidades.filter(o => o.osId === insp.id && o.servicoKey === 'cambioAutomatico' && o.situacao !== 'aceita' && o.situacao !== 'nao_oferecer')) {
+        op.situacao = 'aceita';
+        op.historico.push({ situacao: 'aceita', por: u.id, em: agoraISO(), obs: `Troca aberta na OS #${numero}` });
+      }
+      evento(d, u.id, 'os.troca_da_inspecao', 'os', os.id, `OS #${numero}: troca do câmbio vendida a partir da inspeção da OS #${insp.numero}`);
+    }
     return os;
   });
 }
@@ -318,7 +338,8 @@ export async function iniciarOS(u: Usuario, osId: string, mecanicoId: string, mo
     // Retorno não refaz o checklist completo: o atendimento foca no problema relatado.
     let ckId: string | undefined;
     if (!os.retornoDeOsId) {
-      const c = novoChecklist(novoId('ck'), os, v, d.catalogo, naoSeAplicaAprendido(d.checklists, d.veiculos, v, defsAplicaveis(d.catalogo, v)), os.iniciadaEm);
+      const cat = catalogoDaOS(d.catalogo, os);
+      const c = novoChecklist(novoId('ck'), os, v, cat, naoSeAplicaAprendido(d.checklists, d.veiculos, v, defsAplicaveis(cat, v)), os.iniciadaEm);
       d.checklists.push(c);
       os.checklistId = c.id;
       ckId = c.id;
@@ -344,7 +365,8 @@ export async function garantirChecklist(u: Usuario, osId: string) {
     if (os.mecanicoId !== u.id && !pode(u, 'rodizio.gerenciar')) throw new ErroPermissao('os.executar', 'Só o mecânico desta OS (ou a liderança) abre o checklist.');
     if (os.status !== 'andamento') throw new ErroValidacao(os.status === 'pausada' ? 'OS pausada. Retome a OS para continuar.' : 'A OS não está em andamento.');
     const vc = veicPorId(d, os.veiculoId);
-    const c = novoChecklist(novoId('ck'), os, vc, d.catalogo, naoSeAplicaAprendido(d.checklists, d.veiculos, vc, defsAplicaveis(d.catalogo, vc)), agoraISO());
+    const cat = catalogoDaOS(d.catalogo, os);
+    const c = novoChecklist(novoId('ck'), os, vc, cat, naoSeAplicaAprendido(d.checklists, d.veiculos, vc, defsAplicaveis(cat, vc)), agoraISO());
     d.checklists.push(c);
     os.checklistId = c.id;
     evento(d, u.id, 'checklist.criado', 'os', os.id, `Checklist criado para a OS #${os.numero} (iniciada no sistema atual)`);
@@ -740,6 +762,9 @@ export const pendenciasFinalizacao = (d: DB, os: OrdemServico, f: FinalizarInput
   return p;
 };
 
+/** A troca do câmbio nunca entra como upsell na OS de inspeção: o vendedor abre a OS da troca (com termo de garantia). */
+export const MSG_TROCA_NA_INSPECAO = 'OS de inspeção: a troca do fluido do câmbio não entra nesta OS. O vendedor abre uma OS de troca do câmbio (com o termo de garantia).';
+
 export async function finalizarOS(u: Usuario, osId: string, f: FinalizarInput) {
   return transacao(d => {
     const os = osPorId(d, osId);
@@ -756,6 +781,7 @@ export async function finalizarOS(u: Usuario, osId: string, f: FinalizarInput) {
     // Adicionais vendidos na bancada entram como serviço executado de origem "adicional".
     for (const a of f.adicionais || []) {
       if (!servicoAplicavel(a.key, v.cambio)) throw new ErroValidacao(`${SERVICOS[a.key].nome} não se aplica a este câmbio.`);
+      if (a.key === 'cambioAutomatico' && ehInspecaoCambio(os)) throw new ErroValidacao(MSG_TROCA_NA_INSPECAO);
       if (os.servicos.some(s => s.key === a.key)) continue;
       // Recomendação do checklist para este serviço: o mecânico registrou o aceite do cliente na bancada.
       const op = d.oportunidades.find(o => o.osId === os.id && o.servicoKey === a.key && o.situacao !== 'aceita' && o.situacao !== 'nao_oferecer');
@@ -908,6 +934,7 @@ export async function tratarOportunidade(u: Usuario, id: string, situacao: Situa
     if (op.situacao === 'nao_oferecer') throw new ErroValidacao('Veículo de frota com instrução de não oferecer.');
     if (situacao === 'aceita' && !(extra.valor! > 0)) throw new ErroValidacao('Informe o valor contratado.');
     const os = osPorId(d, op.osId);
+    if (situacao === 'aceita' && op.servicoKey === 'cambioAutomatico' && ehInspecaoCambio(os)) throw new ErroValidacao(MSG_TROCA_NA_INSPECAO);
     if (situacao === 'aceita' && op.servicoKey) {
       if (os.status === 'concluido') throw new ErroValidacao('A OS já foi concluída: abra uma nova OS para o serviço.');
       if (!os.servicos.some(s => s.oportunidadeId === op.id)) {
