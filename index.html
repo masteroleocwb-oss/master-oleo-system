@@ -1146,6 +1146,7 @@
             if (order.aditivo) servicos.push(`Aditivo (${order.aditivoQual || 'N/A'})`);
             if (order.flush) servicos.push('Flush');
             if (order.trocadorCalor) servicos.push('Trocador de Calor');
+            if (order.inspecaoCambio) servicos.push('Inspeção do Óleo do Câmbio Automático');
 
             return servicos;
         };
@@ -5266,6 +5267,7 @@
                                         {order.aditivo && <div className="service-item">✓ Aditivo ({order.aditivoQual})</div>}
                                         {order.flush && <div className="service-item">✓ Flush</div>}
                                         {order.trocadorCalor && <div className="service-item">✓ Trocador de Calor</div>}
+                                        {order.inspecaoCambio && <div className="service-item">✓ Inspeção do Óleo do Câmbio Automático</div>}
                                     </div>
 
                                     {/* Instruções "executar sem questionar" definidas pelo vendas na abertura */}
