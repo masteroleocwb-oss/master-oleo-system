@@ -20,7 +20,7 @@ export const SERVICOS: Record<ServicoKey, { nome: string; campos: ('marca' | 'qu
   palhetas: { nome: 'Palhetas', campos: ['codigo'] },
   militec: { nome: 'Militec/Nano', campos: [] },
   aditivo: { nome: 'Aditivo', campos: ['marca'] },
-  flush: { nome: 'Flush do motor', campos: [] },
+  flush: { nome: 'Flush de câmbio', campos: [] },
 };
 export const SERVICO_KEYS = Object.keys(SERVICOS) as ServicoKey[];
 
@@ -148,7 +148,7 @@ export const ADICIONAIS: { id: string; key: ServicoKey; rotulo: string; itemRela
   { id: 'aditivoRadiador', key: 'aditivo', rotulo: 'Aditivo de radiador', itemRelacionado: 'arrefecimento', marcaPadrao: 'Radiador' },
   { id: 'aditivoCombustivel', key: 'aditivo', rotulo: 'Aditivo de combustível', marcaPadrao: 'Combustível' },
   { id: 'militec', key: 'militec', rotulo: 'Militec/Nano no motor', itemRelacionado: 'oleo_motor' },
-  { id: 'flush', key: 'flush', rotulo: 'Flush do motor (limpeza interna)', itemRelacionado: 'oleo_motor' },
+  { id: 'flush', key: 'flush', rotulo: 'Flush de câmbio (limpeza interna)', itemRelacionado: 'fluido_cambio' },
   { id: 'aditivoCambio', key: 'aditivo', rotulo: 'Aditivo de proteção do câmbio', marcaPadrao: 'Câmbio' },
   { id: 'higienizacaoAC', key: 'higienizacaoAC', rotulo: 'Higienização do ar-condicionado', itemRelacionado: 'filtro_cabine' },
   { id: 'palhetas', key: 'palhetas', rotulo: 'Palhetas do limpador', itemRelacionado: 'palhetas' },
