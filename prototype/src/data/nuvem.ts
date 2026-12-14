@@ -75,6 +75,8 @@ export function iniciar() {
 const COLECOES = {
   checklists: 'checklists', evidencias: 'evidencias', oportunidades: 'oportunidades', manutencoes: 'manutencoes',
   compartilhamentos: 'compartilhamentos', catalogo: 'catalogo', regrasIntervalo: 'regrasIntervalo', metas: 'metas',
+  // Meta de itens do mês: mesma coleção `metas` (as regras já deixam a liderança gravar), separada pelo campo tipo.
+  metasItens: 'metas',
   politicas: 'politicas', ocorrencias: 'ocorrencias', auditorias: 'auditorias', planosAcao: 'planosAcao',
   diasExcecao: 'diasExcecao', fechamentos: 'fechamentos', eventos: 'eventos',
 } as const;
@@ -119,7 +121,7 @@ export const getEstado = () => ({ estado, erro: erroCarga, uid: uidAtual });
 function dbVazio(): DB {
   return {
     versao: 1, geradoEm: new Date().toISOString(), usuarios: [], clientes: [], veiculos: [], os: [], checklists: [], evidencias: [], oportunidades: [],
-    catalogo: [], regrasIntervalo: [], manutencoes: [], compartilhamentos: [], metas: [], politicas: [], ocorrencias: [], auditorias: [], planosAcao: [],
+    catalogo: [], regrasIntervalo: [], manutencoes: [], compartilhamentos: [], metas: [], metasItens: [], politicas: [], ocorrencias: [], auditorias: [], planosAcao: [],
     diasExcecao: [], fechamentos: [], eventos: [], acessos: [], acessoDemo: false, contadorOS: 0, rodizio: { dia: '', status: {} }, fatorUpsell: 0,
   };
 }
@@ -188,7 +190,8 @@ function montarDB(): DB {
     usuarios: [...reais, ...nomes.semConta.values()],
     clientes, veiculos, os,
     checklists: lista('checklists'), evidencias: lista('evidencias'), oportunidades: lista('oportunidades'), manutencoes: lista('manutencoes'),
-    compartilhamentos: lista('compartilhamentos'), metas: lista('metas'), politicas: lista('politicas'), ocorrencias: lista('ocorrencias'),
+    compartilhamentos: lista('compartilhamentos'), metas: lista('metas').filter(m => (m as { tipo?: string }).tipo !== 'itens_mes'),
+    metasItens: lista('metasItens').filter(m => m.tipo === 'itens_mes'), politicas: lista('politicas'), ocorrencias: lista('ocorrencias'),
     auditorias: lista('auditorias'), planosAcao: lista('planosAcao'), diasExcecao: lista('diasExcecao'), fechamentos: lista('fechamentos'),
     eventos: lista('eventos').sort((a, b) => a.em.localeCompare(b.em)),
     catalogo: catalogo.length ? catalogo : CATALOGO_INICIAL.map(d => ({ ...d })),
@@ -197,6 +200,7 @@ function montarDB(): DB {
     contadorOS: os.reduce((m, o) => Math.max(m, o.numero), 0),
     rodizio: { dia: rod.dia || '', status },
     fatorUpsell: Number(raw.global.fatorAjuste) || 0,
+    metasUpsellPadrao: raw.global.metasUpsell || undefined,
   };
 }
 

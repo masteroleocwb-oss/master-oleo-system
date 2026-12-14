@@ -8,7 +8,7 @@ import {
   abrirOS, acaoOcorrencia, adicionarEvidencia, adicionarFotoRetorno, auditarChecklist, buscarVeiculosEClientes, concluirChecklist, corrigirPlaca, ErroValidacao,
   filaRodizio, finalizarOS, finalizarRetorno, garantirChecklist, gerarLink, iniciarOS, obterRelatorioPublico, ocultarItemPara, pausarOS, previsaoFila, projetarRelatorio, proximoDaFila,
   recomendacoesAbertas, definirPedidoOlist, editarOS, devolverOS, registrarItemChecklist, retomarOS, revogarLink, salvarRetorno, setStatusRodizio, valoresOS, ajustarUpsell, fatorUpsellPara, upsellDosItens,
-  tratarOportunidade, validarNovaOS,
+  tratarOportunidade, validarNovaOS, salvarMetaItens,
 } from './api';
 import { indicadoresMecanico, volumetria } from './metricas';
 import { gerarSeed } from './seed';
@@ -772,5 +772,34 @@ describe('inspeção do óleo do câmbio automático', () => {
     const depois = getDB().oportunidades.find(o => o.id === op.id)!;
     expect(depois.situacao).toBe('aceita');
     expect(depois.historico.at(-1)?.obs).toBe(`Troca aberta na OS #${troca.numero}`);
+  });
+});
+
+describe('meta de itens (painel do sistema atual)', () => {
+  it('divide a meta da loja entre os mecânicos sem sobrar nem faltar', async () => {
+    const { distribuir, somaContagem } = await import('../domain/metaItens');
+    const r = distribuir({ aditivo: 70, arMotor: 80, cambioAutomatico: 3 }, { a: 96, b: 96, c: 80, d: 62 });
+    expect(['a', 'b', 'c', 'd'].reduce((s, id) => s + (r[id].aditivo || 0), 0)).toBe(70);
+    expect(['a', 'b', 'c', 'd'].reduce((s, id) => s + (r[id].cambioAutomatico || 0), 0)).toBe(3);
+    expect(somaContagem(r.a)).toBeGreaterThan(somaContagem(r.d));
+  });
+
+  it('conta só o vendido além do balcão; liderança salva e mecânico não', async () => {
+    const { realizadoItens, metasDoMes } = await import('../domain/metaItens');
+    const mes = '2026-10';
+    const r = realizadoItens(getDB(), mes);
+    const doMes = getDB().os.filter(o => o.status === 'concluido' && o.concluidaEm?.startsWith(mes) && !o.retornoDeOsId);
+    const esperado = doMes.flatMap(o => o.servicos).filter(s => s.key === 'arMotor' && s.origem !== 'balcao' && s.executado).length;
+    expect(r.loja.arMotor || 0).toBe(esperado);
+    expect(metasDoMes(getDB(), mes).origem).toBe('padrao');
+    await expect(salvarMetaItens(U('u_m1'), mes, { aditivo: 10 }, {})).rejects.toBeInstanceOf(ErroPermissao);
+    await expect(salvarMetaItens(U('u_lid'), '2026-09', { aditivo: 10 }, {})).rejects.toThrow(/fechado/);
+    await expect(salvarMetaItens(U('u_lid'), mes, { aditivo: -1 }, {})).rejects.toThrow(/inválida/);
+    await salvarMetaItens(U('u_lid'), mes, { aditivo: 10, arMotor: 0 }, { u_m1: { aditivo: 6 }, u_m2: { aditivo: 4 } });
+    const m = metasDoMes(getDB(), mes);
+    expect(m.origem).toBe('salva');
+    expect(m.loja).toEqual({ aditivo: 10 });
+    expect(m.porMecanico.u_m1).toEqual({ aditivo: 6 });
+    expect(metasDoMes(getDB(), '2026-11')).toMatchObject({ origem: 'anterior', deMes: mes });
   });
 });

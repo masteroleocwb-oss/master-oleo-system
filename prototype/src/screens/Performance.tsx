@@ -5,6 +5,7 @@ import { STATUS_OCORRENCIA_LABEL } from '../domain/gestao';
 import type { Ocorrencia, Usuario } from '../domain/types';
 import { fmtData, fmtMes, fmtMin, fmtPct, hojeKey, mesKey } from '../domain/util';
 import { Alerta, Badge, Btn, Card, Field, Kpi, Progress, Sheet, useAcao, useDB } from '../ui/components';
+import { MinhaMetaItens } from './MetaItens';
 
 const tomPct = (v: number | null, alvo: number) => (v == null ? undefined : v >= alvo ? 'ok' : v >= alvo - 10 ? 'warn' : 'crit') as 'ok' | 'warn' | 'crit' | undefined;
 
@@ -22,6 +23,8 @@ export function Performance({ u }: { u: Usuario }) {
   return (
     <div>
       <div className="page-head"><div><h1>Meu mês · {fmtMes(mes)}</h1><div className="sub">Seus números, com a explicação de cada um. Toque em “?” para ver a fórmula.</div></div></div>
+
+      <MinhaMetaItens u={u} />
 
       {ind.meta && (
         <Card titulo="Meta de itens realizados" acao={<Badge tom="navy">Versão {ind.meta.versao}</Badge>}>

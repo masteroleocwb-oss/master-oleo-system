@@ -325,6 +325,17 @@ try {
   ok(up.valorUpsell === 0 && up.fezUpsell === false && up.valorTotal === vendaAntes, 'Zerar grava fezUpsell=false e valorUpsell=0, como o sistema atual');
   ok((await listar('eventos')).some(e => e.tipo === 'os.upsell_zerado' && !/R\$/.test(e.resumo)), 'Ajuste fica no histórico (sem valores no resumo)');
 
+  console.log('6e. Meta de itens: liderança muda a meta da loja e divide entre os mecânicos');
+  const mesBR = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(new Date());
+  await lid.goto(NOVO + '#/lideranca/itens'); await lid.waitForSelector('[data-tabela-meta-loja]');
+  await preencher(lid, '[data-meta-loja="aditivo"]', '12'); await esperar(200);
+  await clicar(lid, 'Por mecânico', '[data-meta-itens]'); await esperar(200); await tocar(lid, '[data-dividir-igual]'); await esperar(200);
+  await tocar(lid, '[data-salvar-meta-itens]'); await ate(lid, 'Salva por');
+  const mi = await lerDoc(`metas/itens_${mesBR}`);
+  ok(mi?.tipo === 'itens_mes' && mi.loja.aditivo === 12 && Object.values(mi.porMecanico).reduce((a, c) => a + (c.aditivo || 0), 0) === 12, 'Liderança grava a meta (coleção metas, tipo itens_mes) e a divisão fecha na meta da loja');
+  await dir.goto(NOVO + '#/metas'); await esperar(500);
+  ok(!(await dir.$eval('body', e => e.innerText)).includes('itens_'), 'A meta de itens não aparece misturada nas metas do Playbook');
+
   console.log('7. Segurança');
   const vAnt = await nova();
   await vAnt.goto(ATUAL); await vAnt.waitForSelector('#login-email');

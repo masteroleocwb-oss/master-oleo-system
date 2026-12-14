@@ -11,6 +11,7 @@ import type {
 } from '../domain/types';
 import { addDias, agoraISO, diaKey, diffMin, fmtPlaca, lerReais, hojeKey, novoId, novoToken, normalizarPlaca, placaValida, primeiroNome, telefoneValido, documentoValido } from '../domain/util';
 import { idCliente, idVeiculo } from './legado';
+import { idMetaItens, ITENS_META, type Contagem } from '../domain/metaItens';
 import { MODO_REAL } from './modo';
 import { definirProjetor } from './nuvem';
 import { getDB, mutarSemLatencia, transacao } from './store';
@@ -1307,6 +1308,44 @@ export async function concluirPlanoAcao(u: Usuario, id: string) {
 }
 
 // ───────────────────────── Metas ─────────────────────────
+
+/** Só números inteiros de 0 a 999 por item; zero sai do registro. */
+const limparContagem = (c: Contagem, onde: string): Contagem => {
+  const r: Contagem = {};
+  for (const k of ITENS_META) {
+    const v = c[k];
+    if (v == null) continue;
+    if (!Number.isInteger(v) || v < 0 || v > 999) throw new ErroValidacao(`${onde}: meta de ${SERVICOS[k].nome} inválida (use um número inteiro de 0 a 999).`);
+    if (v > 0) r[k] = v;
+  }
+  return r;
+};
+
+/** Meta de itens do mês: a liderança define a meta da loja por item e divide entre os mecânicos. */
+export async function salvarMetaItens(u: Usuario, mes: string, loja: Contagem, porMecanico: Record<string, Contagem>) {
+  exigir(u, 'metas.propor');
+  if (!/^\d{4}-\d{2}$/.test(mes)) throw new ErroValidacao('Mês inválido.');
+  if (mes < hojeKey().slice(0, 7)) throw new ErroValidacao('Mês já fechado: a meta não muda depois.');
+  const lojaOk = limparContagem(loja, 'Loja');
+  return transacao(d => {
+    const pm: Record<string, Contagem> = {};
+    for (const [id, c] of Object.entries(porMecanico)) {
+      if (!d.usuarios.some(x => x.id === id)) throw new ErroValidacao('Mecânico não encontrado.');
+      const ok = limparContagem(c, nomeDe(d, id) || 'Mecânico');
+      if (Object.keys(ok).length) pm[id] = ok;
+    }
+    d.metasItens ??= [];
+    const id = idMetaItens(mes);
+    const i = d.metasItens.findIndex(m => m.id === id);
+    const antes = i >= 0 ? d.metasItens[i] : undefined;
+    const novo = { id, tipo: 'itens_mes' as const, mes, loja: lojaOk, porMecanico: pm, atualizadoPor: u.id, atualizadoEm: agoraISO() };
+    if (i >= 0) d.metasItens[i] = novo; else d.metasItens.push(novo);
+    const total = ITENS_META.reduce((a, k) => a + (lojaOk[k] || 0), 0);
+    evento(d, u.id, 'meta_itens.salva', 'meta', id, `Meta de itens de ${mes} salva: ${total} itens na loja, dividida entre ${Object.keys(pm).length} mecânico(s)`,
+      { antes: antes ? { loja: antes.loja, porMecanico: antes.porMecanico } : undefined, depois: { loja: lojaOk, porMecanico: pm } });
+    return novo;
+  });
+}
 
 export async function criarMeta(u: Usuario, m: Omit<Meta, 'id' | 'versoes'> & { alvo: number; inicio: string; justificativa: string }) {
   exigir(u, 'metas.propor');

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ir } from '../app/nav';
 import { acaoOcorrencia, auditarChecklist, concluirPlanoAcao, declararDiaExcecao, decidirExcecao, nomeDe, registrarOcorrencia, registrarPlanoAcao, fatorUpsellPara, valoresOS } from '../data/api';
 import { AjustarUpsellSheet } from './AjustarUpsell';
+import { MetaItensPainel } from './MetaItens';
 import { MODO_REAL } from '../data/modo';
 import { carregarEventosRodizio } from '../data/nuvem';
 import { indicadoresAssistencia, MIN_LIVRE_PARA_AJUDA } from '../domain/assistencia';
@@ -18,7 +19,7 @@ import { faixaTempo, mediana, minutosDeServico, provavelEsquecida, registroForaD
 import { minutosTrabalhados } from '../domain/util';
 import { FotoImg } from '../ui/FotoImg';
 
-type Aba = 'visao' | 'volumetria' | 'mecanicos' | 'tempo' | 'assistencia' | 'auditoria' | 'excecoes' | 'ocorrencias' | 'retornos' | 'planos' | 'gestao';
+type Aba = 'visao' | 'volumetria' | 'itens' | 'mecanicos' | 'tempo' | 'assistencia' | 'auditoria' | 'excecoes' | 'ocorrencias' | 'retornos' | 'planos' | 'gestao';
 
 export function Lideranca({ u, aba: abaRota }: { u: Usuario; aba?: string }) {
   const db = useDB();
@@ -30,12 +31,13 @@ export function Lideranca({ u, aba: abaRota }: { u: Usuario; aba?: string }) {
     <div>
       <div className="page-head"><div><h1>Painel da liderança</h1><div className="sub">{fmtMes(mesKey(hojeKey() + 'T15:00:00Z'))}{MODO_REAL ? '' : ' · dados fictícios'}</div></div></div>
       <Tabs valor={aba} onChange={setAba} abas={[
-        { v: 'visao', r: 'Visão geral' }, ...(pode(u, 'os.ver_valores') ? [{ v: 'volumetria' as const, r: 'Volumetria' }] : []), { v: 'mecanicos', r: 'Por mecânico' }, { v: 'tempo', r: 'Tempo de serviço' }, { v: 'assistencia', r: 'Assistência' }, { v: 'auditoria', r: 'Auditoria', n: p.correcoesPendentes.length },
+        { v: 'visao', r: 'Visão geral' }, ...(pode(u, 'os.ver_valores') ? [{ v: 'volumetria' as const, r: 'Volumetria' }] : []), { v: 'itens', r: 'Meta de itens' }, { v: 'mecanicos', r: 'Por mecânico' }, { v: 'tempo', r: 'Tempo de serviço' }, { v: 'assistencia', r: 'Assistência' }, { v: 'auditoria', r: 'Auditoria', n: p.correcoesPendentes.length },
         { v: 'excecoes', r: 'Exceções', n: p.excecoesPendentes.length }, { v: 'ocorrencias', r: 'Ocorrências', n: decisaoOcorr },
         { v: 'retornos', r: 'Retornos' }, { v: 'planos', r: 'Conversas' }, { v: 'gestao', r: 'Indicadores da liderança' },
       ]} />
       {aba === 'visao' && <Visao u={u} />}
       {aba === 'volumetria' && pode(u, 'os.ver_valores') && <Volumetria u={u} />}
+      {aba === 'itens' && <MetaItensPainel u={u} />}
       {aba === 'mecanicos' && <PorMecanico />}
       {aba === 'tempo' && <TempoServico />}
       {aba === 'assistencia' && <Assistencia />}

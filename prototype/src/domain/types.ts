@@ -494,6 +494,20 @@ export interface Rodizio {
   status: Record<string, 'disponivel' | 'almoco' | 'ausente'>;
 }
 
+/**
+ * Meta de itens do mês (o painel "Meta Upsell" do sistema atual): unidades por item para a loja e dividida entre os
+ * mecânicos pela liderança. Fica na coleção `metas` com tipo 'itens_mes' (id itens_AAAA-MM).
+ */
+export interface MetaItensMes {
+  id: string;
+  tipo: 'itens_mes';
+  mes: string;
+  loja: Partial<Record<ServicoKey, number>>;
+  porMecanico: Record<string, Partial<Record<ServicoKey, number>>>;
+  atualizadoPor: string;
+  atualizadoEm: string;
+}
+
 export interface DB {
   versao: number;
   geradoEm: string;
@@ -509,6 +523,10 @@ export interface DB {
   manutencoes: ManutencaoPrevista[];
   compartilhamentos: Compartilhamento[];
   metas: Meta[];
+  /** Metas de itens por mês (pode faltar numa base de demonstração antiga). */
+  metasItens: MetaItensMes[];
+  /** Metas por item do sistema atual (config/global.metasUpsell), usadas até a liderança salvar o primeiro mês. */
+  metasUpsellPadrao?: Partial<Record<ServicoKey, number>>;
   politicas: Politica[];
   ocorrencias: Ocorrencia[];
   auditorias: Auditoria[];
