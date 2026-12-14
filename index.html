@@ -1144,7 +1144,7 @@
             if (order.palhetas) servicos.push(`Palhetas (${order.palhetasCodigo || 'N/A'})`);
             if (order.militec) servicos.push('Militec/Nano');
             if (order.aditivo) servicos.push(`Aditivo (${order.aditivoQual || 'N/A'})`);
-            if (order.flush) servicos.push('Flush');
+            if (order.flush) servicos.push('Flush de Câmbio');
             if (order.trocadorCalor) servicos.push('Trocador de Calor');
             if (order.inspecaoCambio) servicos.push('Inspeção do Óleo do Câmbio Automático');
 
@@ -1168,7 +1168,7 @@
             palhetas: 'Palhetas',
             militec: 'Militec/Nano',
             aditivo: 'Aditivo',
-            flush: 'Flush'
+            flush: 'Flush de Câmbio'
         };
 
         // Lista os upsells (ofertas) de uma ordem com label, status (aceito/recusado),
@@ -4719,13 +4719,13 @@
 
                                     <div className="checkbox-group">
                                         <input type="checkbox" id="flush" name="flush" checked={formData.flush} onChange={handleChange} />
-                                        <label htmlFor="flush">Flush</label>
+                                        <label htmlFor="flush">Flush de Câmbio</label>
                                     </div>
                                     {formData.flush && (
                                         <div style={{ marginLeft: '30px', marginBottom: '15px' }}>
                                             <div className="form-group">
                                                 <label className="form-label">Descrição</label>
-                                                <textarea name="flushDescricao" value={formData.flushDescricao} onChange={handleChange} className="form-textarea" placeholder="Descreva o serviço de flush" rows="3"></textarea>
+                                                <textarea name="flushDescricao" value={formData.flushDescricao} onChange={handleChange} className="form-textarea" placeholder="Descreva o serviço de flush de câmbio" rows="3"></textarea>
                                             </div>
                                         </div>
                                     )}
@@ -5043,7 +5043,7 @@
                 { key: 'palhetas', label: 'Palhetas', vendido: order.palhetas },
                 { key: 'militec', label: 'Militec/Nano', vendido: order.militec },
                 { key: 'aditivo', label: 'Aditivo', vendido: order.aditivo },
-                { key: 'flush', label: 'Flush', vendido: order.flush }
+                { key: 'flush', label: 'Flush de Câmbio', vendido: order.flush }
             ];
             
             // PITCHES DE VENDA INTELIGENTES
@@ -5081,8 +5081,8 @@
                     beneficios: ["Previne superaquecimento", "Protege bomba d'água", "Custo-benefício excelente"]
                 },
                 flush: {
-                    pitch: "O flush limpa toda a sujeira interna do motor. Deixa o óleo novo trabalhar melhor e prolonga a vida do motor!",
-                    beneficios: ["Limpa sujeira acumulada", "Melhora eficiência do óleo", "Prolonga vida do motor"]
+                    pitch: "O flush de câmbio limpa toda a sujeira interna do câmbio. Deixa o fluido novo trabalhar melhor e prolonga a vida do câmbio!",
+                    beneficios: ["Limpa sujeira acumulada", "Melhora eficiência do fluido", "Prolonga vida do câmbio"]
                 }
             };
 
@@ -5265,7 +5265,7 @@
                                         {order.palhetas && <div className="service-item">✓ Palhetas ({order.palhetasCodigo})</div>}
                                         {order.militec && <div className="service-item">✓ Militec/Nano</div>}
                                         {order.aditivo && <div className="service-item">✓ Aditivo ({order.aditivoQual})</div>}
-                                        {order.flush && <div className="service-item">✓ Flush</div>}
+                                        {order.flush && <div className="service-item">✓ Flush de Câmbio</div>}
                                         {order.trocadorCalor && <div className="service-item">✓ Trocador de Calor</div>}
                                         {order.inspecaoCambio && <div className="service-item">✓ Inspeção do Óleo do Câmbio Automático</div>}
                                     </div>
