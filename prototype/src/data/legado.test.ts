@@ -159,4 +159,13 @@ describe('ponte com o sistema atual', () => {
     expect(os.servicos.some(s => s.key === 'inspecaoCambio' && s.origem === 'balcao')).toBe(true);
     expect(legadoDeOS(os, undefined, undefined, nomes).inspecaoCambio).toBe(true);
   });
+  it('completar óleo vai para o sistema atual com os litros que o mecânico completou', () => {
+    const nomes = new MapaNomes(usuarios);
+    const os = osDeLegado('doc10', { ...legado, completarOleo: true, completarOleoMarca: '5W30', completarOleoQuantidade: '' }, nomes);
+    const s = os.servicos.find(x => x.key === 'completarOleo')!;
+    expect(s.marca).toBe('5W30');
+    s.quantidadeExecutada = '0,5';
+    const d = legadoDeOS(os, undefined, undefined, nomes);
+    expect(d).toMatchObject({ completarOleo: true, completarOleoMarca: '5W30', completarOleoQuantidade: '0,5' });
+  });
 });

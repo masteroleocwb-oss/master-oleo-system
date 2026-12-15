@@ -145,6 +145,9 @@ export const validarNovaOS = (i: NovaOSInput, clienteAtual?: Partial<Cliente>): 
   if (!retorno && i.novoVeiculo && i.novoVeiculo.cambio !== 'automatico' && i.servicos.some(s => s.key === 'inspecaoCambio')) {
     e.push('A inspeção do óleo do câmbio é só para câmbio automático.');
   }
+  if (!retorno && i.servicos.some(s => s.key === 'completarOleo') && i.servicos.some(s => s.key === 'oleoMotor')) {
+    e.push('Troca de óleo e "completar óleo" na mesma OS: escolha só um. Na troca o óleo já vai completo.');
+  }
   const oleo = retorno ? undefined : i.servicos.find(s => s.key === 'oleoMotor');
   if (oleo) {
     const l = lerReais(oleo.quantidade);
@@ -751,6 +754,8 @@ export const pendenciasFinalizacao = (d: DB, os: OrdemServico, f: FinalizarInput
   const pk = pendenciaKm(d, os, f.km, f.fotoKm);
   if (pk) p.push(pk);
   if (!f.servicos.some(s => s.executado) && !f.adicionais?.length) p.push('Marcar ao menos um serviço como executado');
+  const completar = f.servicos.find(s => s.key === 'completarOleo' && s.executado);
+  if (completar && (!completar.quantidadeExecutada?.trim() || lerReais(completar.quantidadeExecutada) > 10)) p.push('Anotar quantos litros de óleo foram completados (0 se o nível estava bom)');
   const oleo = f.servicos.find(s => s.key === 'oleoMotor' && s.executado);
   const regraOleo = d.regrasIntervalo.find(r => r.ativo && r.servicoKey === 'oleoMotor' && r.validada && r.opcoesKm?.length);
   if (oleo && regraOleo && !(oleo.intervaloKm && regraOleo.opcoesKm!.includes(oleo.intervaloKm))) {

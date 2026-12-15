@@ -84,7 +84,7 @@ export type StatusOS = 'aguardando' | 'andamento' | 'pausada' | 'concluido' | 'c
 export type ServicoKey =
   | 'oleoMotor' | 'fluidoFreio' | 'filtroOleo' | 'arMotor' | 'arCondicionado' | 'filtroCombustivel'
   | 'cambioManual' | 'cambioAutomatico' | 'difDianteiro' | 'difTraseiro' | 'caixaTransferencia'
-  | 'higienizacaoAC' | 'palhetas' | 'militec' | 'aditivo' | 'flush' | 'trocadorCalor' | 'inspecaoCambio';
+  | 'higienizacaoAC' | 'palhetas' | 'militec' | 'aditivo' | 'flush' | 'trocadorCalor' | 'inspecaoCambio' | 'completarOleo';
 
 export type TipoCambioAuto = 'cvt' | 'automatico' | 'dct' | 'powershift' | 'dualogic';
 

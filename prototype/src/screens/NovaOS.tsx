@@ -318,6 +318,9 @@ export function NovaOS({ u }: { u: Usuario }) {
               <input type="checkbox" checked={!!f.servicos[k]} onChange={e => {
                 const s = { ...f.servicos };
                 if (e.target.checked) s[k] = {}; else delete s[k];
+                // Troca de óleo e completar óleo não vão juntos: marcar um desmarca o outro.
+                if (e.target.checked && k === 'completarOleo') delete s.oleoMotor;
+                if (e.target.checked && k === 'oleoMotor') delete s.completarOleo;
                 set({ servicos: s });
               }} />
               <span>{SERVICOS[k].nome}</span>
@@ -327,16 +330,21 @@ export function NovaOS({ u }: { u: Usuario }) {
         {Object.keys(f.servicos).some(k => SERVICOS[k as ServicoKey].campos.length) && <div className="divider" />}
         {(Object.keys(f.servicos) as ServicoKey[]).filter(k => SERVICOS[k].campos.length && servicoAplicavel(k, cambioAtual)).map(k => (
           <div key={k} style={{ marginBottom: 10 }}>
-            <div className="small strong" style={{ marginBottom: 4 }}>{SERVICOS[k].nome}{k === 'oleoMotor' && <span className="muted" style={{ fontWeight: 400 }}> · marca e litros que vão no cárter do motor (aparece para o mecânico)</span>}</div>
+            <div className="small strong" style={{ marginBottom: 4 }}>{SERVICOS[k].nome}{k === 'oleoMotor' && <span className="muted" style={{ fontWeight: 400 }}> · marca e litros que vão no cárter do motor (aparece para o mecânico)</span>}{k === 'completarOleo' && <span className="muted" style={{ fontWeight: 400 }}> · o mecânico confere o nível e anota quantos litros completou</span>}</div>
             <div className={SERVICOS[k].campos.length > 2 ? 'row' : 'row nowrap'}>
               {SERVICOS[k].campos.map(c => (
-                <input key={c} aria-label={`${SERVICOS[k].nome}: ${c}`} className="input" placeholder={k === 'cambioAutomatico' ? { marca: 'Marca do fluido', quantidade: 'Total de litros', carter: 'Litros dentro do câmbio', codigo: 'Código do filtro (se tiver)' }[c] : k === 'oleoMotor' && c === 'quantidade' ? 'Litros no cárter *' : { marca: 'Marca/produto', quantidade: 'Litros', carter: 'Litros', codigo: 'Código' }[c]}
+                <input key={c} aria-label={`${SERVICOS[k].nome}: ${c}`} className="input" placeholder={k === 'cambioAutomatico' ? { marca: 'Marca do fluido', quantidade: 'Total de litros', carter: 'Litros dentro do câmbio', codigo: 'Código do filtro (se tiver)' }[c] : k === 'oleoMotor' && c === 'quantidade' ? 'Litros no cárter *' : k === 'completarOleo' ? { marca: 'Óleo (marca)', quantidade: 'Litros', carter: '', codigo: '' }[c] : { marca: 'Marca/produto', quantidade: 'Litros', carter: 'Litros', codigo: 'Código' }[c]}
                   inputMode={c === 'quantidade' || c === 'carter' ? 'decimal' : undefined} data-campo={`${k}-${c}`}
                   value={f.servicos[k]?.[c] || ''} onChange={e => set({ servicos: { ...f.servicos, [k]: { ...f.servicos[k], [c]: e.target.value } } })} />
               ))}
             </div>
           </div>
         ))}
+        {!!f.servicos.completarOleo && (
+          <div style={{ marginBottom: 10 }} data-aviso-completar>
+            <Alerta tipo="info">Se o carro veio só para completar o óleo, desmarque o filtro de óleo. Os litros podem ficar em branco: o mecânico anota ao finalizar.</Alerta>
+          </div>
+        )}
         {!!f.servicos.inspecaoCambio && (
           <div style={{ marginBottom: 10 }} data-aviso-inspecao>
             <Alerta tipo="info">Inspeção do óleo do câmbio: cobrar de R$ 80 a R$ 150. O checklist é só do fluido do câmbio, vazamentos e coxim.

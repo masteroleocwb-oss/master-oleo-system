@@ -21,7 +21,7 @@ export function Execucao({ u, osId }: { u: Usuario; osId: string }) {
   const [km, setKm] = useState('');
   const [fotoKm, setFotoKm] = useState<FotoKm>();
   const [exec, setExec] = useState<Record<string, { executado: boolean; qtd?: string }>>(() =>
-    Object.fromEntries((os?.servicos || []).map((s, i) => [`${s.key}:${i}`, { executado: true, qtd: s.quantidade }])));
+    Object.fromEntries((os?.servicos || []).map((s, i) => [`${s.key}:${i}`, { executado: true, qtd: s.key === 'completarOleo' ? s.quantidadeExecutada : s.quantidade }])));
   const [obsInterna, setObsInterna] = useState(os?.obsInterna || '');
   const [obsCliente, setObsCliente] = useState(os?.obsCliente || '');
   const [tentou, setTentou] = useState(false);
@@ -149,11 +149,11 @@ export function Execucao({ u, osId }: { u: Usuario; osId: string }) {
                 <input type="checkbox" checked={!!exec[k]?.executado} onChange={e => setExec({ ...exec, [k]: { ...exec[k], executado: e.target.checked } })} />
                 <span>
                   <b>{SERVICOS[s.key].nome}</b> {s.origem === 'checklist' && <Badge tom="info">Do checklist</Badge>}{s.origem === 'adicional' && <Badge tom="info">Adicional</Badge>}
-                  <span className="small muted" style={{ display: 'block' }}>{[s.marca, s.quantidade && `${s.quantidade.replace('.', ',')} L${s.key === 'oleoMotor' ? ' no cárter' : s.carter ? ` (${s.carter.replace('.', ',')} L no câmbio)` : ''}`, s.codigo && (s.key === 'cambioAutomatico' ? `Filtro ${s.codigo}` : s.codigo), s.valor ? fmtBRL(s.valor) : null].filter(Boolean).join(' · ')}</span>
+                  <span className="small muted" style={{ display: 'block' }}>{[s.marca, s.quantidade && `${s.quantidade.replace('.', ',')} L${s.key === 'oleoMotor' ? ' no cárter' : s.key === 'completarOleo' ? ' previstos' : s.carter ? ` (${s.carter.replace('.', ',')} L no câmbio)` : ''}`, s.codigo && (s.key === 'cambioAutomatico' ? `Filtro ${s.codigo}` : s.codigo), s.valor ? fmtBRL(s.valor) : null].filter(Boolean).join(' · ')}</span>
                 </span>
               </label>
               {SERVICOS[s.key].campos.includes('quantidade') && (
-                <input aria-label={`Litros usados em ${SERVICOS[s.key].nome}`} className="input" style={{ width: 90 }} inputMode="decimal" value={exec[k]?.qtd || ''} placeholder="L"
+                <input aria-label={`Litros usados em ${SERVICOS[s.key].nome}`} className="input" style={{ width: s.key === 'completarOleo' ? 130 : 90 }} inputMode="decimal" value={exec[k]?.qtd || ''} placeholder={s.key === 'completarOleo' ? 'L completados' : 'L'}
                   onChange={e => setExec({ ...exec, [k]: { ...exec[k], qtd: e.target.value } })} />
               )}
             </div>

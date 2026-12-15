@@ -6,7 +6,7 @@ import type { DB, MetaItensMes, OrdemServico, ServicoKey } from './types';
 import { diaKey } from './util';
 
 /** Itens da meta: os serviços do sistema atual. Trocador de calor e inspeção do câmbio são serviços de balcão. */
-export const ITENS_META: ServicoKey[] = SERVICO_KEYS.filter(k => k !== 'trocadorCalor' && k !== 'inspecaoCambio');
+export const ITENS_META: ServicoKey[] = SERVICO_KEYS.filter(k => k !== 'trocadorCalor' && k !== 'inspecaoCambio' && k !== 'completarOleo');
 
 /** Metas por item que o sistema atual usava (config/global.metasUpsell) quando o mês ainda não tem metas salvas. */
 export const METAS_PADRAO_SISTEMA_ATUAL: Partial<Record<ServicoKey, number>> = {

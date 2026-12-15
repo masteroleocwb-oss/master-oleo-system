@@ -4,6 +4,7 @@ import type { EstadoItem, EstadoRecomendado, ItemInspecaoDef, OrdemServico, Regr
 
 export const SERVICOS: Record<ServicoKey, { nome: string; campos: ('marca' | 'quantidade' | 'carter' | 'codigo')[] }> = {
   oleoMotor: { nome: 'Óleo de motor', campos: ['marca', 'quantidade'] },
+  completarOleo: { nome: 'Aferição / completar óleo do motor', campos: ['marca', 'quantidade'] },
   fluidoFreio: { nome: 'Fluido de freio', campos: ['marca', 'quantidade'] },
   filtroOleo: { nome: 'Filtro de óleo', campos: ['codigo'] },
   arMotor: { nome: 'Filtro de ar do motor', campos: ['codigo'] },

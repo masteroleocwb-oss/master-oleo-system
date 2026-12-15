@@ -31,6 +31,7 @@ export const CAMPOS_LEGADO: Record<ServicoKey, { marca?: string; quantidade?: st
   flush: { marca: 'flushDescricao' },
   trocadorCalor: {},
   inspecaoCambio: {},
+  completarOleo: { marca: 'completarOleoMarca', quantidade: 'completarOleoQuantidade' },
 };
 
 // ───────────────────────── Datas ─────────────────────────
@@ -318,7 +319,8 @@ export function legadoDeOS(os: OrdemServico, v: Veiculo | undefined, c: Cliente 
     const c2 = CAMPOS_LEGADO[key];
     d[key] = !!s;
     if (c2.marca) d[c2.marca] = s?.marca || '';
-    if (c2.quantidade) d[c2.quantidade] = s?.quantidade || '';
+    // Completar óleo: vale o que o mecânico completou de fato.
+    if (c2.quantidade) d[c2.quantidade] = (key === 'completarOleo' ? s?.quantidadeExecutada || s?.quantidade : s?.quantidade) || '';
     if (c2.carter) d[c2.carter] = s?.carter || '';
     if (c2.codigo) d[c2.codigo] = s?.codigo || '';
   }

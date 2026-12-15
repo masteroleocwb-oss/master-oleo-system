@@ -8,7 +8,7 @@ import {
   abrirOS, acaoOcorrencia, adicionarEvidencia, adicionarFotoRetorno, auditarChecklist, buscarVeiculosEClientes, concluirChecklist, corrigirPlaca, ErroValidacao,
   filaRodizio, finalizarOS, finalizarRetorno, garantirChecklist, gerarLink, iniciarOS, obterRelatorioPublico, ocultarItemPara, pausarOS, previsaoFila, projetarRelatorio, proximoDaFila,
   recomendacoesAbertas, definirPedidoOlist, editarOS, devolverOS, registrarItemChecklist, retomarOS, revogarLink, salvarRetorno, setStatusRodizio, valoresOS, ajustarUpsell, fatorUpsellPara, upsellDosItens,
-  tratarOportunidade, validarNovaOS, salvarMetaItens,
+  tratarOportunidade, validarNovaOS, salvarMetaItens, pendenciasFinalizacao,
 } from './api';
 import { indicadoresMecanico, volumetria } from './metricas';
 import { gerarSeed } from './seed';
@@ -801,5 +801,20 @@ describe('meta de itens (painel do sistema atual)', () => {
     expect(m.loja).toEqual({ aditivo: 10 });
     expect(m.porMecanico.u_m1).toEqual({ aditivo: 6 });
     expect(metasDoMes(getDB(), '2026-11')).toMatchObject({ origem: 'anterior', deMes: mes });
+  });
+});
+
+describe('aferição / completar óleo do motor', () => {
+  it('abre a OS, não junta com a troca de óleo e pede os litros completados ao finalizar', async () => {
+    const v = getDB().veiculos[0];
+    const base = { veiculoId: v.id, vendedorId: 'u_ven', kmPorMes: 1000, planilhaVendas: true, valorInicial: 60, pedidoOlist: '300500' };
+    const erros = validarNovaOS({ ...base, servicos: [{ key: 'completarOleo', origem: 'balcao', executado: false }, { key: 'oleoMotor', marca: '5W30', quantidade: '4', origem: 'balcao', executado: false }] });
+    expect(erros.join(' ')).toMatch(/escolha só um/);
+    const os = await abrirOS(U('u_ven'), { ...base, servicos: [{ key: 'completarOleo', marca: '5W30', origem: 'balcao', executado: false }] });
+    expect(os.servicos.map(s => s.key)).toEqual(['completarOleo']);
+    const f = (q?: string) => ({ km: (v.kmAtual || 0) + 10, servicos: [{ key: 'completarOleo' as const, executado: true, quantidadeExecutada: q }], proximas: [] });
+    expect(pendenciasFinalizacao(getDB(), os, f()).join(' ')).toMatch(/litros de óleo foram completados/);
+    expect(pendenciasFinalizacao(getDB(), os, f('0')).join(' ')).not.toMatch(/completados/);
+    expect(pendenciasFinalizacao(getDB(), os, f('0,5')).join(' ')).not.toMatch(/completados/);
   });
 });
