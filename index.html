@@ -1147,6 +1147,7 @@
             if (order.flush) servicos.push('Flush de Câmbio');
             if (order.trocadorCalor) servicos.push('Trocador de Calor');
             if (order.inspecaoCambio) servicos.push('Inspeção do Óleo do Câmbio Automático');
+            if (order.completarOleo) servicos.push(`Aferição/Completar Óleo do Motor (${order.completarOleoMarca || 'N/A'} - ${order.completarOleoQuantidade || 'N/A'}L)`);
 
             return servicos;
         };
@@ -5268,6 +5269,7 @@
                                         {order.flush && <div className="service-item">✓ Flush de Câmbio</div>}
                                         {order.trocadorCalor && <div className="service-item">✓ Trocador de Calor</div>}
                                         {order.inspecaoCambio && <div className="service-item">✓ Inspeção do Óleo do Câmbio Automático</div>}
+                                        {order.completarOleo && <div className="service-item">✓ Aferição/Completar Óleo do Motor ({order.completarOleoMarca || 'N/A'} - {order.completarOleoQuantidade || 'N/A'}L)</div>}
                                     </div>
 
                                     {/* Instruções "executar sem questionar" definidas pelo vendas na abertura */}
