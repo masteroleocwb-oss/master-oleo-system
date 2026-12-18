@@ -120,6 +120,7 @@ export function OSCard({ db, os, mostrarMecanico = true, previsto, euId }: {
       <div className="small muted" style={{ marginTop: 6 }}>{os.retorno ? `Problema relatado: ${os.retorno.problemaRelatado}` : nomeServicos(os)}</div>
       <div className="row" style={{ marginTop: 8 }}>
         {os.retornoDeOsId && <Badge tom="critico" icone="↺">Retorno</Badge>}
+        {os.cambioAgendado && os.status === 'aguardando' && <Badge tom="navy" icone="⏱">Câmbio agendado · prioridade</Badge>}
         {os.naoOferecer && <Badge tom="muted">Frota · não oferecer</Badge>}
         <CarroDeLojaBadge os={os} />
         {os.status !== 'concluido' && <OleoCarter os={os} />}

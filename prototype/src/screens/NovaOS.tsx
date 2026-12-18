@@ -30,6 +30,8 @@ interface Form {
   valor: string;
   naoTesteFreio: boolean; naoTesteCambio: boolean;
   carroDeLoja?: boolean;
+  /** Troca de câmbio com horário marcado (padrão: sim). Passa na frente na fila. */
+  cambioAgendado?: boolean;
   /** CPF/CNPJ do cliente (câmbio automático: vai no termo de garantia). */
   documento?: string;
   /** "Foi incluído na planilha de vendas?" Nunca vem do rascunho: tem que marcar na hora. */
@@ -111,6 +113,7 @@ export function NovaOS({ u }: { u: Usuario }) {
     inspecaoOsId: retorno ? undefined : f.inspecaoOsId,
     naoFazerTesteFreio: (!retorno && f.naoTesteFreio && temFreio) || undefined,
     naoFazerTesteCambio: (!retorno && f.naoTesteCambio && temCambio) || undefined,
+    cambioAgendado: (!retorno && temCambio && f.cambioAgendado !== false) || undefined,
     planilhaVendas: !retorno && !!f.planilha,
   };
   const pedeDocumento = !retorno && temTermoCambio(entrada.servicos);
@@ -364,6 +367,7 @@ export function NovaOS({ u }: { u: Usuario }) {
         )}
         {(temFreio || temCambio) && <div className="divider" />}
         {temFreio && <label className="check"><input type="checkbox" checked={f.naoTesteFreio} onChange={e => set({ naoTesteFreio: e.target.checked })} /><span><b>Fluido de freio: NÃO FAZER TESTE — SÓ EXECUTAR</b><br /><span className="small muted">Aparece em destaque para o mecânico.</span></span></label>}
+        {temCambio && <label className="check" data-cambio-agendado><input type="checkbox" checked={f.cambioAgendado !== false} onChange={e => set({ cambioAgendado: e.target.checked })} /><span><b>Câmbio agendado: passa na frente na fila</b><br /><span className="small muted">O cliente marcou horário para o câmbio. Desmarque se ele chegou sem agendar.</span></span></label>}
         {temCambio && <label className="check"><input type="checkbox" checked={f.naoTesteCambio} onChange={e => set({ naoTesteCambio: e.target.checked })} /><span><b>Câmbio: NÃO FAZER TESTE — SÓ EXECUTAR</b><br /><span className="small muted">Aparece em destaque para o mecânico.</span></span></label>}
       </Card>
 

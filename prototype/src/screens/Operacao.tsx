@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ir } from '../app/nav';
-import { filaRodizio, garantirChecklist, iniciarOS, mecanicoDoRetorno, previsaoFila, proximoDaFila, retomarOS, setStatusRodizio } from '../data/api';
+import { filaRodizio, garantirChecklist, iniciarOS, marcarCambioAgendado, mecanicoDoRetorno, previsaoFila, proximoDaFila, retomarOS, setStatusRodizio, temTrocaCambio } from '../data/api';
 import { PausarSheet, DevolverBotao } from './Pausa';
 import { painelHoje } from '../data/metricas';
 import { MOTIVO_PAUSA } from '../domain/catalogo';
@@ -149,7 +149,7 @@ export function Operacao({ u }: { u: Usuario }) {
             </Card>
           )}
 
-          <div className="section-title">Fila de OS aguardando ({p.aguardando.length}) — por ordem de chegada</div>
+          <div className="section-title">Fila de OS aguardando ({p.aguardando.length}) — câmbio agendado primeiro, depois ordem de chegada</div>
           {p.aguardando.length === 0 && <div className="card"><Empty titulo="Nenhuma OS aguardando." /></div>}
           {p.aguardando.map(os => {
             const prev = previsao.get(os.id);
@@ -164,6 +164,12 @@ export function Operacao({ u }: { u: Usuario }) {
                   {podeAssumir && (
                     <Btn tamanho="sm" variante={prev?.mecanicoId === u.id ? undefined : 'sec'} carregando={acao.ocupado} onClick={() => assumir(os)}>
                       {prev?.mecanicoId === u.id ? 'Assumir esta OS' : 'Assumir fora da vez'}
+                    </Btn>
+                  )}
+                  {!soMec && pode(u, 'os.editar') && temTrocaCambio(os.servicos) && (
+                    <Btn tamanho="sm" variante="ghost" carregando={acao.ocupado} data-prioridade-cambio={os.numero}
+                      onClick={() => acao.executar(() => marcarCambioAgendado(u, os.id, !os.cambioAgendado), os.cambioAgendado ? `OS #${os.numero} voltou para a ordem de chegada.` : `OS #${os.numero} passou na frente (câmbio agendado).`)}>
+                      {os.cambioAgendado ? 'Tirar prioridade' : 'Câmbio agendado: priorizar'}
                     </Btn>
                   )}
                   {!soMec && pode(u, 'os.iniciar') && <Btn tamanho="sm" variante="sec" onClick={() => setDesignar(os)}>Designar mecânico</Btn>}

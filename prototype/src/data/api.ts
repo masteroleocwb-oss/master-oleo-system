@@ -73,6 +73,8 @@ export interface NovaOSInput {
   kmPorMes?: number;
   /** Carro de loja (revenda): não tem uso definido, então o km por mês fica zerado. */
   carroDeLoja?: boolean;
+  /** Troca de câmbio agendada: a OS passa na frente na fila. */
+  cambioAgendado?: boolean;
   clienteId?: string;
   novoCliente?: { nome: string } & CadastroCliente;
   /** Cliente já cadastrado: completa (ou corrige) telefone, como conheceu, cidade e bairro. */
@@ -219,7 +221,7 @@ export async function abrirOS(u: Usuario, i: NovaOSInput) {
     const os: OrdemServico = {
       id: novoId('os'), numero, status: 'aguardando', veiculoId: veiculo.id, clienteId: veiculo.clienteId, vendedorId: i.vendedorId, pedidoOlist: preenchido(i.pedidoOlist),
       abertaEm: i.abertaEm || agoraISO(), servicos: (i.retornoDeOsId ? [] : i.servicos).map(s => ({ ...s, origem: 'balcao' as const, executado: false })), valorInicial: i.valorInicial,
-      naoFazerTesteFreio: i.naoFazerTesteFreio, naoFazerTesteCambio: i.naoFazerTesteCambio, carroDeLoja: i.carroDeLoja || undefined, criadaPor: u.id,
+      naoFazerTesteFreio: i.naoFazerTesteFreio, naoFazerTesteCambio: i.naoFazerTesteCambio, carroDeLoja: i.carroDeLoja || undefined, cambioAgendado: (i.cambioAgendado && temTrocaCambio(i.servicos)) || undefined, criadaPor: u.id,
       ...(!i.retornoDeOsId && i.planilhaVendas ? { planilhaVendas: { por: u.id, em: agoraISO() } } : {}),
       ...(origem ? { retornoDeOsId: origem.id, retorno: { problemaRelatado: i.problemaRelatado!.trim() } } : {}),
     };
@@ -283,9 +285,28 @@ export const filaRodizio = (d: DB) => {
 
 export const proximoDaFila = (d: DB) => filaRodizio(d).find(x => x.status === 'disponivel' && !x.ocupado)?.mecanico;
 
-/** Fila de OS aguardando na ordem de chegada (é a ordem de atendimento). */
+/** OS com troca de câmbio (manual ou automático) vendida na abertura. */
+export const temTrocaCambio = (servicos: Pick<ServicoOS, 'key'>[]) => servicos.some(s => s.key === 'cambioAutomatico' || s.key === 'cambioManual');
+/** Câmbio agendado vai na frente; entre iguais, ordem de chegada. */
+export const ordemDaFila = (a: OrdemServico, b: OrdemServico) =>
+  Number(!!b.cambioAgendado) - Number(!!a.cambioAgendado) || a.abertaEm.localeCompare(b.abertaEm);
+/** Fila de OS aguardando: câmbio agendado primeiro, depois ordem de chegada (é a ordem de atendimento). */
 export const filaAguardando = (d: DB) =>
-  d.os.filter(o => o.status === 'aguardando').sort((a, b) => a.abertaEm.localeCompare(b.abertaEm));
+  d.os.filter(o => o.status === 'aguardando').sort(ordemDaFila);
+
+/** Marca ou desmarca a troca de câmbio agendada de uma OS aguardando (muda a posição na fila). */
+export async function marcarCambioAgendado(u: Usuario, osId: string, agendado: boolean) {
+  exigir(u, 'os.editar');
+  return transacao(d => {
+    const os = osPorId(d, osId);
+    if (os.status !== 'aguardando') throw new ErroValidacao('Só dá para mudar a prioridade de OS que ainda está aguardando.');
+    if (agendado && !temTrocaCambio(os.servicos)) throw new ErroValidacao('Prioridade de câmbio agendado é só para OS com troca de câmbio.');
+    if (!!os.cambioAgendado === agendado) return os;
+    os.cambioAgendado = agendado || undefined;
+    evento(d, u.id, 'os.cambio_agendado', 'os', os.id, agendado ? `OS #${os.numero}: câmbio agendado, passa na frente na fila` : `OS #${os.numero}: tirada a prioridade de câmbio agendado`, { antes: { cambioAgendado: !agendado }, depois: { cambioAgendado: agendado } });
+    return os;
+  });
+}
 
 /**
  * Previsão de quem pega cada OS aguardando, só para informação: retorno vai para o mecânico original;

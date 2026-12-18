@@ -155,6 +155,8 @@ export interface OrdemServico {
   pedidoOlist?: string;
   /** Carro de loja (revenda): km por mês zerado. */
   carroDeLoja?: boolean;
+  /** Troca de câmbio com horário marcado: passa na frente na fila de OS aguardando. */
+  cambioAgendado?: boolean;
   /** Quem abriu a OS declarou que lançou a venda na planilha de vendas (e assume a responsabilidade se não lançou). */
   planilhaVendas?: { por: string; em: string };
   status: StatusOS;

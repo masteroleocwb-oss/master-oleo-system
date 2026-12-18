@@ -5,7 +5,7 @@ import { atendeOS } from '../domain/permissions';
 import { descontoChecklist, scoreExecucao, versaoEm } from '../domain/gestao';
 import type { DB, OrdemServico } from '../domain/types';
 import { diaKey, diasUteis, diffMin, hojeKey, media, minutosTrabalhados, mesKey, pct, soma, ultimoDiaDoMes } from '../domain/util';
-import { servicoNaOS, valoresOS } from './api';
+import { ordemDaFila, servicoNaOS, valoresOS } from './api';
 import { registroForaDoTempoReal } from '../domain/tempo';
 
 export const DEFINICOES: Record<string, { nome: string; formula: string; porque: string }> = {
@@ -150,7 +150,7 @@ export function painelHoje(d: DB) {
   const os = d.os.filter(o => o.status !== 'encerrada' && o.status !== 'cancelada' && doDia(o));
   const concluidasHoje = d.os.filter(o => o.status === 'concluido' && o.concluidaEm && diaKey(o.concluidaEm) === hoje);
   return {
-    aguardando: os.filter(o => o.status === 'aguardando').sort((a, b) => a.abertaEm.localeCompare(b.abertaEm)),
+    aguardando: os.filter(o => o.status === 'aguardando').sort(ordemDaFila),
     andamento: os.filter(o => o.status === 'andamento'),
     // Pausadas aparecem sempre (a peça pode chegar no dia seguinte).
     pausadas: d.os.filter(o => o.status === 'pausada'),

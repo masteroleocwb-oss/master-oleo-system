@@ -159,6 +159,14 @@ describe('ponte com o sistema atual', () => {
     expect(os.servicos.some(s => s.key === 'inspecaoCambio' && s.origem === 'balcao')).toBe(true);
     expect(legadoDeOS(os, undefined, undefined, nomes).inspecaoCambio).toBe(true);
   });
+  it('câmbio agendado vai e volta do sistema atual', () => {
+    const nomes = new MapaNomes(usuarios);
+    const os = osDeLegado('doc11', { ...legado, cambioManual: true, cambioAgendado: true }, nomes);
+    expect(os.cambioAgendado).toBe(true);
+    expect(legadoDeOS(os, undefined, undefined, nomes).cambioAgendado).toBe(true);
+    os.cambioAgendado = undefined;
+    expect(legadoDeOS(os, undefined, undefined, nomes).cambioAgendado).toBe(false);
+  });
   it('completar óleo vai para o sistema atual com os litros que o mecânico completou', () => {
     const nomes = new MapaNomes(usuarios);
     const os = osDeLegado('doc10', { ...legado, completarOleo: true, completarOleoMarca: '5W30', completarOleoQuantidade: '' }, nomes);

@@ -8,7 +8,7 @@ import {
   abrirOS, acaoOcorrencia, adicionarEvidencia, adicionarFotoRetorno, auditarChecklist, buscarVeiculosEClientes, concluirChecklist, corrigirPlaca, ErroValidacao,
   filaRodizio, finalizarOS, finalizarRetorno, garantirChecklist, gerarLink, iniciarOS, obterRelatorioPublico, ocultarItemPara, pausarOS, previsaoFila, projetarRelatorio, proximoDaFila,
   recomendacoesAbertas, definirPedidoOlist, editarOS, devolverOS, registrarItemChecklist, retomarOS, revogarLink, salvarRetorno, setStatusRodizio, valoresOS, ajustarUpsell, fatorUpsellPara, upsellDosItens,
-  tratarOportunidade, validarNovaOS, salvarMetaItens, pendenciasFinalizacao,
+  tratarOportunidade, validarNovaOS, salvarMetaItens, pendenciasFinalizacao, filaAguardando, marcarCambioAgendado,
 } from './api';
 import { indicadoresMecanico, volumetria } from './metricas';
 import { gerarSeed } from './seed';
@@ -816,5 +816,29 @@ describe('aferição / completar óleo do motor', () => {
     expect(pendenciasFinalizacao(getDB(), os, f()).join(' ')).toMatch(/litros de óleo foram completados/);
     expect(pendenciasFinalizacao(getDB(), os, f('0')).join(' ')).not.toMatch(/completados/);
     expect(pendenciasFinalizacao(getDB(), os, f('0,5')).join(' ')).not.toMatch(/completados/);
+  });
+});
+
+describe('câmbio agendado passa na frente na fila', () => {
+  it('OS de câmbio agendado que chegou depois fica em primeiro e vai para o mecânico da vez', async () => {
+    const vs = getDB().veiculos.filter(v => !getDB().os.some(o => o.veiculoId === v.id && (o.status === 'aguardando' || o.status === 'andamento')));
+    const base = { vendedorId: 'u_ven', kmPorMes: 1000, planilhaVendas: true, valorInicial: 200, pedidoOlist: '300600' };
+    const comum = await abrirOS(U('u_ven'), { ...base, veiculoId: vs[0].id, servicos: [{ key: 'oleoMotor', marca: '5W30', quantidade: '4', origem: 'balcao', executado: false }] });
+    const ag = await abrirOS(U('u_ven'), { ...base, veiculoId: vs[1].id, cambioAgendado: true, servicos: [{ key: 'cambioManual', marca: '75W90', quantidade: '2', origem: 'balcao', executado: false }] });
+    const semCambio = await abrirOS(U('u_ven'), { ...base, veiculoId: vs[2].id, cambioAgendado: true, servicos: [{ key: 'filtroOleo', origem: 'balcao', executado: false }] });
+    expect(ag.cambioAgendado).toBe(true);
+    expect(semCambio.cambioAgendado).toBeUndefined();
+    const fila = filaAguardando(getDB()).map(o => o.id);
+    expect(fila.indexOf(ag.id)).toBeLessThan(fila.indexOf(comum.id));
+    expect(fila.indexOf(comum.id)).toBeLessThan(fila.indexOf(semCambio.id));
+    const prev = previsaoFila(getDB());
+    const primeiroSemRetorno = filaAguardando(getDB()).find(o => !o.retornoDeOsId)!;
+    expect(primeiroSemRetorno.id).toBe(ag.id);
+    expect(prev.get(ag.id)?.mecanicoId).toBe(proximoDaFila(getDB())?.id);
+    await expect(marcarCambioAgendado(U('u_m1'), ag.id, false)).rejects.toBeInstanceOf(ErroPermissao);
+    await expect(marcarCambioAgendado(U('u_lid'), comum.id, true)).rejects.toThrow(/troca de câmbio/);
+    await marcarCambioAgendado(U('u_lid'), ag.id, false);
+    const f2 = filaAguardando(getDB()).map(o => o.id);
+    expect(f2.indexOf(ag.id)).toBeGreaterThan(f2.indexOf(comum.id));
   });
 });

@@ -248,6 +248,7 @@ export function osDeLegado(id: string, o: DocLegado, nomes: MapaNomes): OrdemSer
   const opc: Partial<OrdemServico> = {
     pedidoOlist: txt(o.pedidoOlist) || undefined,
     carroDeLoja: o.carroDeLoja === true || undefined,
+    cambioAgendado: o.cambioAgendado === true || undefined,
     mecanicoId,
     iniciadaEm: exato(p.iniciadaEm, o.inicio),
     concluidaEm,
@@ -308,6 +309,8 @@ export function legadoDeOS(os: OrdemServico, v: Veiculo | undefined, c: Cliente 
   if (c?.bairro) d.bairro = c.bairro;
   if (c?.documento) d.cpf = c.documento;
   if (os.carroDeLoja) { d.carroDeLoja = true; d.kmPorMes = 0; }
+  // Câmbio agendado: só nas OS com troca de câmbio (o sistema atual ignora; a fila do novo usa).
+  if (os.servicos.some(s => s.origem === 'balcao' && (s.key === 'cambioAutomatico' || s.key === 'cambioManual'))) d.cambioAgendado = !!os.cambioAgendado;
   else if (v?.kmPorMes) d.kmPorMes = v.kmPorMes;
   if (os.iniciadaEm) d.inicio = brDeISO(os.iniciadaEm);
   else if (os.status === 'aguardando') d.inicio = ''; // devolvida para a fila: some o início no sistema atual
