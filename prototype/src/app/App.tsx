@@ -11,6 +11,7 @@ import { Checklist } from '../screens/Checklist';
 import { MinhaConta, TrocarSenha } from '../screens/Conta';
 import { DetalhesOS } from '../screens/DetalhesOS';
 import { Execucao } from '../screens/Execucao';
+import { Demanda } from '../screens/Demanda';
 import { Retorno } from '../screens/Retorno';
 import { Lideranca } from '../screens/Lideranca';
 import { Login, LoginReal } from '../screens/Login';
@@ -138,6 +139,7 @@ export function App() {
   else if (a === 'operacao') tela = guard('operacao.ver', <Operacao u={u} />);
   else if (a === 'os' && b === 'nova') tela = guard('os.abrir', <NovaOS u={u} />);
   else if (a === 'os' && b && c === 'checklist') tela = guard('os.executar', <Checklist u={u} osId={b} foco={query.get('item')} />);
+  else if (a === 'os' && b && c === 'demanda') tela = guard('os.executar', <Demanda u={u} osId={b} />);
   else if (a === 'os' && b && c === 'execucao') tela = guard('os.executar', <Execucao u={u} osId={b} />);
   else if (a === 'os' && b && c === 'retorno') tela = guard('os.executar', <Retorno u={u} osId={b} />);
   else if (a === 'os' && b) tela = guard('operacao.ver', <DetalhesOS u={u} osId={b} />);

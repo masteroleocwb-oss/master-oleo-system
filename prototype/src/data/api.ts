@@ -1,7 +1,7 @@
 // Camada de serviço: toda leitura sensível e toda escrita passam por aqui.
 // Ela aplica as permissões (não basta esconder botões), registra a trilha de
 // auditoria e é o lugar que, no produto final, vira Security Rules + funções de servidor.
-import { ITENS_DESCONTINUADOS, SERVICOS, MOTIVO_PAUSA, catalogoDaOS, ehInspecaoCambio, servicoAplicavel, servicoResolveItem } from '../domain/catalogo';
+import { ITENS_DESCONTINUADOS, PLANO_MANUTENCAO, SERVICOS, MOTIVO_PAUSA, catalogoDaOS, ehInspecaoCambio, servicoAplicavel, servicoResolveItem } from '../domain/catalogo';
 import { defsAplicaveis, fotosAtivasDoItem, naoSeAplicaAprendido, novoChecklist, pendenciasParaConcluir, registrarItem, validarItem, type DadosItem, type Pendencia } from '../domain/checklist';
 import { aprovarVersao, descartarRascunho, proporVersao, transicaoOcorrencia, type AcaoOcorrencia } from '../domain/gestao';
 import { atendeOS, exigir, ErroPermissao, pode, podeAtenderCarros } from '../domain/permissions';
@@ -75,6 +75,8 @@ export interface NovaOSInput {
   carroDeLoja?: boolean;
   /** Troca de câmbio agendada: a OS passa na frente na fila. */
   cambioAgendado?: boolean;
+  /** Recado do vendedor para o mecânico (vai em obsInterna, "obsCarro" no sistema atual). */
+  recado?: string;
   clienteId?: string;
   novoCliente?: { nome: string } & CadastroCliente;
   /** Cliente já cadastrado: completa (ou corrige) telefone, como conheceu, cidade e bairro. */
@@ -219,7 +221,7 @@ export async function abrirOS(u: Usuario, i: NovaOSInput) {
     const numero = Math.max(d.contadorOS, ...d.os.map(o => o.numero)) + 1;
     d.contadorOS = numero;
     const os: OrdemServico = {
-      id: novoId('os'), numero, status: 'aguardando', veiculoId: veiculo.id, clienteId: veiculo.clienteId, vendedorId: i.vendedorId, pedidoOlist: preenchido(i.pedidoOlist),
+      id: novoId('os'), numero, status: 'aguardando', veiculoId: veiculo.id, clienteId: veiculo.clienteId, vendedorId: i.vendedorId, pedidoOlist: preenchido(i.pedidoOlist), obsInterna: i.recado?.trim() || undefined,
       abertaEm: i.abertaEm || agoraISO(), servicos: (i.retornoDeOsId ? [] : i.servicos).map(s => ({ ...s, origem: 'balcao' as const, executado: false })), valorInicial: i.valorInicial,
       naoFazerTesteFreio: i.naoFazerTesteFreio, naoFazerTesteCambio: i.naoFazerTesteCambio, carroDeLoja: i.carroDeLoja || undefined, cambioAgendado: (i.cambioAgendado && temTrocaCambio(i.servicos)) || undefined, criadaPor: u.id,
       ...(!i.retornoDeOsId && i.planilhaVendas ? { planilhaVendas: { por: u.id, em: agoraISO() } } : {}),
@@ -351,6 +353,8 @@ export async function iniciarOS(u: Usuario, osId: string, mecanicoId: string, mo
     // mas sair da previsão exige motivo, que fica no histórico e no painel da liderança.
     const previsto = previsaoFila(d).get(os.id)?.mecanicoId;
     const foraDaFila = previsto !== mecanicoId;
+    // Direção não precisa justificar: fica registrado que foi ela.
+    if (foraDaFila && !motivoForaDaFila.trim() && pode(u, 'os.sem_justificativa')) motivoForaDaFila = 'Designado pela direção fora da vez';
     if (foraDaFila && !motivoForaDaFila.trim()) {
       throw new ErroValidacao(`Esta OS estava prevista para ${primeiroNome(d.usuarios.find(x => x.id === previsto)?.nome) || 'outro mecânico'}. Informe o motivo para assumir fora da ordem.`);
     }
@@ -767,11 +771,7 @@ export interface FinalizarInput {
 
 export const pendenciasFinalizacao = (d: DB, os: OrdemServico, f: FinalizarInput): string[] => {
   const p: string[] = [];
-  const c = d.checklists.find(x => x.id === os.checklistId);
-  // Carro de loja: checklist opcional.
-  if (!os.carroDeLoja && (!c || (c.status !== 'concluido' && c.status !== 'excecao_autorizada'))) {
-    p.push(c?.solicitacaoExcecao?.status === 'pendente' ? 'Checklist aguardando autorização de exceção da liderança' : 'Concluir o checklist');
-  }
+  // Checklist é opcional: sem ele a OS fecha, mas conta como "sem checklist" no indicador do mecânico.
   const pk = pendenciaKm(d, os, f.km, f.fotoKm);
   if (pk) p.push(pk);
   if (!f.servicos.some(s => s.executado) && !f.adicionais?.length) p.push('Marcar ao menos um serviço como executado');
@@ -830,6 +830,10 @@ export async function finalizarOS(u: Usuario, osId: string, f: FinalizarInput) {
     os.status = 'concluido';
     os.concluidaEm = agora;
     fecharAjudasDaOS(os, agora, u.id);
+    const ckFeito = d.checklists.find(c => c.id === os.checklistId);
+    if (!os.carroDeLoja && !os.retornoDeOsId && !(ckFeito && (ckFeito.status === 'concluido' || ckFeito.status === 'excecao_autorizada'))) {
+      evento(d, u.id, 'os.sem_checklist', 'os', os.id, `OS #${os.numero} finalizada sem checklist completo`);
+    }
     const kmAntes = v.kmAtual;
     v.kmAtual = f.km!;
     v.kmAtualEm = agora;
@@ -1021,6 +1025,38 @@ export async function registrarCompartilhamento(u: Usuario, shId: string, canal:
 export const estadoLink = (sh: { revogadoEm?: string; expiraEm?: string }) =>
   sh.revogadoEm ? 'revogado' : sh.expiraEm && sh.expiraEm < agoraISO() ? 'expirado' : 'ativo';
 
+export interface ItemPlanoRelatorio {
+  id: string; nome: string; km?: number; meses?: number;
+  situacao: 'hoje' | 'em_dia' | 'vencido' | 'sem_registro';
+  kmPrevisto?: number; dataPrevista?: string; ultimaKm?: number; ultimaData?: string;
+}
+
+const somaMeses = (iso: string, meses: number) => { const x = new Date(iso); x.setUTCMonth(x.getUTCMonth() + meses); return x.toISOString(); };
+
+/** Próximas manutenções pelo plano fixo: a partir da última vez que cada serviço foi feito neste carro (até esta OS). */
+export function planoManutencao(d: Pick<DB, 'os'>, os: OrdemServico, v: Pick<Veiculo, 'id' | 'cambio'>): ItemPlanoRelatorio[] {
+  const ate = os.concluidaEm || os.abertaEm;
+  const kmHoje = os.km;
+  const historico = d.os.filter(o => o.veiculoId === v.id && (o.status === 'concluido' || o.id === os.id) && (o.concluidaEm || o.abertaEm) <= ate)
+    .sort((a, b) => (b.concluidaEm || b.abertaEm).localeCompare(a.concluidaEm || a.abertaEm));
+  const out: ItemPlanoRelatorio[] = [];
+  for (const it of PLANO_MANUTENCAO) {
+    if (it.cambio && v.cambio && v.cambio !== it.cambio) continue;
+    const fez = (o: OrdemServico) => o.servicos.find(s => s.executado && it.servicos.includes(s.key) && (!it.marca || it.marca.test(s.marca || '')));
+    const ultima = historico.find(o => fez(o));
+    if (!ultima && (it.soComHistorico || (it.cambio && !v.cambio))) continue;
+    const km = it.oleo ? fez(ultima || os)?.intervaloKm : it.km;
+    if (!ultima) { out.push({ id: it.id, nome: it.nome, km, meses: it.meses, situacao: 'sem_registro' }); continue; }
+    const base = ultima.concluidaEm || ultima.abertaEm;
+    const kmPrevisto = km && ultima.km ? ultima.km + km : undefined;
+    const dataPrevista = it.meses ? somaMeses(base, it.meses) : undefined;
+    const vencido = ultima.id !== os.id && ((kmPrevisto != null && kmHoje != null && kmHoje >= kmPrevisto) || (dataPrevista != null && ate >= dataPrevista));
+    out.push({ id: it.id, nome: it.nome, km, meses: it.meses, kmPrevisto, dataPrevista, ultimaKm: ultima.km, ultimaData: base,
+      situacao: ultima.id === os.id ? 'hoje' : vencido ? 'vencido' : 'em_dia' });
+  }
+  return out;
+}
+
 /** Projeção pública: SÓ estes campos saem para o cliente. Sem telefone, valores, metas, notas internas. */
 export interface RelatorioPublico {
   numero: number;
@@ -1037,6 +1073,8 @@ export interface RelatorioPublico {
   fotos: { url: string; legenda: string; item: string; demo: boolean }[];
   observacao?: string;
   proximas: { descricao: string; kmPrevisto?: number; dataPrevista?: string; origem: OrigemIntervalo; estadoItem?: EstadoRecomendado; clienteAdiou?: boolean; desde?: string }[];
+  /** Plano fixo de manutenção (km ou tempo, o que vier primeiro), a partir do histórico do carro aqui. */
+  plano?: ItemPlanoRelatorio[];
   /** Só em OS de retorno: o problema, o que foi feito e o que foi combinado com o cliente. */
   retorno?: { problema: string; solucao: string; aviso: string; antes: { url: string; legenda: string; demo: boolean }[]; depois: { url: string; legenda: string; demo: boolean }[] };
 }
@@ -1206,7 +1244,9 @@ export function projetarRelatorio(d: DB, os: OrdemServico): RelatorioPublico {
     const feitos = os.servicos.filter(s => s.executado && servicoResolveItem(s, df));
     return feitos.length ? [...new Set(feitos.map(s => SERVICOS[s.key].nome))].join(', ') : undefined;
   };
-  const itens = c ? c.defs.filter(df => c.itens[df.id].estado !== 'nao_verificado').map(df => {
+  // Checklist só entra no relatório quando foi concluído (ou fechado por exceção). Pulado: relatório do serviço feito.
+  const ckValido = !!c && (c.status === 'concluido' || c.status === 'excecao_autorizada');
+  const itens = c && ckValido ? c.defs.filter(df => c.itens[df.id].estado !== 'nao_verificado').map(df => {
     const estado = c.itens[df.id].estado;
     return {
       grupo: df.grupo, nome: df.nome, estado, recomendacao: c.itens[df.id].recomendacao,
@@ -1228,7 +1268,7 @@ export function projetarRelatorio(d: DB, os: OrdemServico): RelatorioPublico {
     tecnico: primeiroNome(mec?.nome) || 'Equipe técnica',
     servicos: os.servicos.filter(s => s.executado).map(s => ({ nome: SERVICOS[s.key].nome, detalhe: [s.marca, s.quantidadeExecutada || s.quantidade ? `${s.quantidadeExecutada || s.quantidade} L${s.carter ? ' no total' : ''}` : null, s.carter ? `${s.carter} L dentro do câmbio` : null, s.codigo].filter(Boolean).join(' · ') || undefined })),
     itens,
-    checklistStatus: c?.status || 'sem_checklist',
+    checklistStatus: ckValido ? c!.status : 'sem_checklist',
     fotos,
     observacao: os.obsCliente,
     // Desta visita + recomendações de visitas anteriores ainda em aberto (o cliente não fez, mas continua recomendado).
@@ -1242,6 +1282,7 @@ export function projetarRelatorio(d: DB, os: OrdemServico): RelatorioPublico {
         clienteAdiou: sit === 'recusada' || sit === 'avaliar_depois', desde: m.osOrigemId !== os.id ? m.registradoEm : undefined,
       };
     }),
+    plano: os.retornoDeOsId ? undefined : planoManutencao(d, os, v),
     // Diagnóstico interno e a classificação "relação com o serviço anterior" não saem para o cliente.
     ...(os.retorno ? { retorno: { problema: os.retorno.problemaRelatado, solucao: os.retorno.solucao || '', aviso: os.retorno.avisoCliente || '', antes: fotoRet('antes'), depois: fotoRet('depois') } } : {}),
   };

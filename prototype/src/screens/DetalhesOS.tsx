@@ -76,7 +76,7 @@ export function DetalhesOS({ u, osId }: { u: Usuario; osId: string }) {
         <div className="row">
           {souExecutor && os.status === 'andamento' && (() => {
             const ckOk = c?.status === 'concluido' || c?.status === 'excecao_autorizada';
-            return <Btn onClick={() => ir(rotaTrabalho(os, ckOk))}>{os.retornoDeOsId ? 'Atendimento do retorno' : ckOk || os.carroDeLoja ? 'Executar e finalizar' : 'Abrir checklist'}</Btn>;
+            return <Btn onClick={() => ir(rotaTrabalho(os, ckOk))}>{os.retornoDeOsId ? 'Atendimento do retorno' : ckOk ? 'Executar e finalizar' : 'Abrir o carro'}</Btn>;
           })()}
           {podeEditarOS(u, os) && <Btn variante="sec" onClick={() => setEditar(true)} data-editar-os>Editar OS</Btn>}
           {podeTermo && <Btn variante="sec" onClick={() => setTermo(true)} data-termo-cambio>Termo de garantia</Btn>}

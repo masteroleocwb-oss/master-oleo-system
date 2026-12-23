@@ -193,9 +193,9 @@ export function Checklist({ u, osId, foco }: { u: Usuario; osId: string; foco: s
                 </div>
               )}
               <Btn block carregando={acao.ocupado} onClick={concluir}>Concluir checklist</Btn>
-              {pend.length > 0 && !excPendente && (
-                <div style={{ marginTop: 8, textAlign: 'center' }}>
-                  <Btn variante="ghost" tamanho="sm" onClick={() => setExcecao(true)}>Não consigo completar — pedir exceção à liderança</Btn>
+              {os.status === 'andamento' && (
+                <div style={{ marginTop: 8 }}>
+                  <Btn block variante="sec" onClick={() => ir(`/os/${os.id}/execucao`)} data-pular-checklist>Pular checklist e executar</Btn>
                 </div>
               )}
             </>

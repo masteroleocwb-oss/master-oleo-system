@@ -140,7 +140,7 @@ describe('checklist e finalização', () => {
   it('não conclui com pendência e não finaliza sem checklist e KM', async () => {
     const os = emAndamento();
     await expect(concluirChecklist(U('u_m1'), os.checklistId!)).rejects.toThrow(/pendência/);
-    await expect(finalizarOS(U('u_m1'), os.id, { km: null, servicos: [{ key: 'oleoMotor', executado: true }], proximas: [] })).rejects.toThrow(/Concluir o checklist.*quilometragem/);
+    await expect(finalizarOS(U('u_m1'), os.id, { km: null, servicos: [{ key: 'oleoMotor', executado: true }], proximas: [] })).rejects.toThrow(/quilometragem/);
     const c = getDB().checklists.find(x => x.id === os.checklistId)!;
     for (const d of c.defs) if (c.itens[d.id].estado === 'nao_verificado') await registrarItemChecklist(U('u_m1'), c.id, d.id, 'ok', {});
     await concluirChecklist(U('u_m1'), c.id);
@@ -264,7 +264,7 @@ describe('relatório público', () => {
     expect(txt).not.toContain(cli.telefone!);
     expect(txt).not.toContain(cli.nome.split(' ')[1]);
     expect(txt).not.toMatch(/valor|valorInicial|obsInterna|mecanicoId|clienteId|telefone|meta|score|ocorr/i);
-    if (r.estado === 'ok') expect(Object.keys(r.relatorio).sort()).toEqual(['atualizadoEm', 'checklistStatus', 'clientePrimeiroNome', 'data', 'fotos', 'itens', 'km', 'numero', 'observacao', 'proximas', 'servicos', 'tecnico', 'veiculo']);
+    if (r.estado === 'ok') expect(Object.keys(r.relatorio).sort()).toEqual(['atualizadoEm', 'checklistStatus', 'clientePrimeiroNome', 'data', 'fotos', 'itens', 'km', 'numero', 'observacao', 'plano', 'proximas', 'servicos', 'tecnico', 'veiculo']);
   });
 
   it('revogado, expirado e inexistente não mostram nada; número da OS não é token', () => {
@@ -840,5 +840,45 @@ describe('câmbio agendado passa na frente na fila', () => {
     await marcarCambioAgendado(U('u_lid'), ag.id, false);
     const f2 = filaAguardando(getDB()).map(o => o.id);
     expect(f2.indexOf(ag.id)).toBeGreaterThan(f2.indexOf(comum.id));
+  });
+});
+
+describe('checklist opcional, demanda e direção sem justificativa', () => {
+  const livreParaAssumir = async () => {
+    const d = getDB();
+    const m = d.usuarios.find(u => u.role === 'mecanico' && u.ativo && !d.os.some(o => o.mecanicoId === u.id && o.status === 'andamento'))!;
+    await setStatusRodizio(U('u_lid'), m.id, 'disponivel');
+    return m;
+  };
+  it('finaliza sem checklist (fica no histórico) e o relatório vira o do serviço feito, com o plano fixo', async () => {
+    const v = getDB().veiculos.find(x => !getDB().os.some(o => o.veiculoId === x.id && (o.status === 'aguardando' || o.status === 'andamento')))!;
+    const os = await abrirOS(U('u_ven'), { veiculoId: v.id, vendedorId: 'u_ven', kmPorMes: 1000, planilhaVendas: true, valorInicial: 300, pedidoOlist: '300700', recado: 'Cliente vai esperar na loja',
+      servicos: [{ key: 'oleoMotor', marca: '5W30', quantidade: '4', origem: 'balcao', executado: false }, { key: 'arMotor', codigo: 'ARL1', origem: 'balcao', executado: false }] });
+    expect(os.obsInterna).toBe('Cliente vai esperar na loja');
+    const m = await livreParaAssumir();
+    await iniciarOS(U('u_lid'), os.id, m.id, 'teste');
+    const km = (getDB().veiculos.find(x => x.id === v.id)!.kmAtual || 0) + 300;
+    await finalizarOS(U(m.id), os.id, { km, servicos: [{ key: 'oleoMotor', executado: true, intervaloKm: 10000 }, { key: 'arMotor', executado: true }], proximas: [] });
+    expect(getDB().eventos.some(e => e.tipo === 'os.sem_checklist' && e.entidadeId === os.id)).toBe(true);
+    const fim = getDB().os.find(o => o.id === os.id)!;
+    const { planoManutencao } = await import('./api');
+    const plano = planoManutencao(getDB(), fim, getDB().veiculos.find(x => x.id === v.id)!);
+    expect(plano.find(p => p.id === 'oleo')).toMatchObject({ situacao: 'hoje', kmPrevisto: km + 10000 });
+    expect(plano.find(p => p.id === 'arMotor')).toMatchObject({ situacao: 'hoje', kmPrevisto: km + 20000 });
+    expect(plano.find(p => p.id === 'fluidoFreio')?.km).toBe(40000);
+    if (v.cambio === 'manual') expect(plano.find(p => p.id === 'cambioManual')?.km).toBe(80000);
+    expect(plano.some(p => p.id === (v.cambio === 'manual' ? 'cambioAutomatico' : 'cambioManual'))).toBe(false);
+  });
+  it('direção designa fora da vez sem motivo; liderança ainda precisa justificar', async () => {
+    const v = getDB().veiculos.find(x => !getDB().os.some(o => o.veiculoId === x.id && (o.status === 'aguardando' || o.status === 'andamento')))!;
+    const os = await abrirOS(U('u_ven'), { veiculoId: v.id, vendedorId: 'u_ven', kmPorMes: 1000, planilhaVendas: true, valorInicial: 100, pedidoOlist: '300701', servicos: [{ key: 'filtroOleo', origem: 'balcao', executado: false }] });
+    const d = getDB();
+    const previsto = previsaoFila(d).get(os.id)?.mecanicoId;
+    const outro = d.usuarios.find(u => u.role === 'mecanico' && u.ativo && u.id !== previsto && !d.os.some(o => o.mecanicoId === u.id && o.status === 'andamento'))!;
+    await setStatusRodizio(U('u_lid'), outro.id, 'disponivel');
+    await expect(iniciarOS(U('u_lid'), os.id, outro.id, '')).rejects.toThrow(/motivo/);
+    const dir = { ...U('u_dir'), atendeComoMecanico: true };
+    await iniciarOS(dir, os.id, outro.id, '');
+    expect(getDB().os.find(o => o.id === os.id)!.foraDaOrdem?.motivo).toBe('Designado pela direção fora da vez');
   });
 });

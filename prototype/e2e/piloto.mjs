@@ -131,6 +131,9 @@ try {
   await mec.evaluate(() => [...document.querySelector('[data-os="7006"]').parentElement.querySelectorAll('button')].find(x => x.textContent.includes('Assumir')).click());
   await esperar(400);
   if (await mec.$('.sheet #motivo-assumir')) { await preencher(mec, '#motivo-assumir', 'Teste do piloto'); await clicar(mec, 'Assumir', '.sheet-foot'); }
+  await ate(mec, 'O que o cliente pediu');
+  ok(!!(await mec.$('[data-cliente-destaque]')), 'Ao assumir, a bancada abre na demanda com o nome do cliente em destaque');
+  await tocar(mec, '[data-fazer-checklist]');
   await ate(mec, 'Checklist técnico');
   const emAndamento = (await listar('orders')).find(o => o.numeroOrdem === 7006);
   ok(emAndamento.status === 'andamento' && emAndamento.lubrificador === 'Caio' && /^\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}:\d{2}$/.test(emAndamento.inicio), 'Assumir grava status, lubrificador e início como o sistema atual');

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ir } from '../app/nav';
-import { filaRodizio, garantirChecklist, iniciarOS, marcarCambioAgendado, mecanicoDoRetorno, previsaoFila, proximoDaFila, retomarOS, setStatusRodizio, temTrocaCambio } from '../data/api';
+import { filaRodizio, iniciarOS, marcarCambioAgendado, mecanicoDoRetorno, previsaoFila, proximoDaFila, retomarOS, setStatusRodizio, temTrocaCambio } from '../data/api';
 import { PausarSheet, DevolverBotao } from './Pausa';
 import { painelHoje } from '../data/metricas';
 import { MOTIVO_PAUSA } from '../domain/catalogo';
@@ -13,9 +13,9 @@ import { Cronometro, EsquecidaAviso, nomeServicos, OleoCarter, OSCard } from './
 
 const ROD_LABEL = { disponivel: 'Disponível', almoco: 'Almoço', ausente: 'Ausente' } as const;
 
-/** Rota de trabalho da OS: retorno tem atendimento próprio; as demais, checklist → execução (carro de loja vai direto). */
+/** Rota de trabalho da OS: retorno tem atendimento próprio; as demais abrem na demanda (checklist opcional) ou na execução. */
 export const rotaTrabalho = (os: OrdemServico, ckOk: boolean) =>
-  os.retornoDeOsId ? `/os/${os.id}/retorno` : ckOk || os.carroDeLoja ? `/os/${os.id}/execucao` : `/os/${os.id}/checklist`;
+  os.retornoDeOsId ? `/os/${os.id}/retorno` : ckOk ? `/os/${os.id}/execucao` : `/os/${os.id}/demanda`;
 
 export function Operacao({ u }: { u: Usuario }) {
   const db = useDB();
@@ -37,7 +37,7 @@ export function Operacao({ u }: { u: Usuario }) {
   const meuStatus = fila.find(f => f.mecanico.id === u.id);
   const minhaPrevista = mec ? p.aguardando.find(o => previsao.get(o.id)?.mecanicoId === u.id) : undefined;
 
-  const abrirTrabalho = (os: OrdemServico) => ir(os.retornoDeOsId ? `/os/${os.id}/retorno` : `/os/${os.id}/checklist`);
+  const abrirTrabalho = (os: OrdemServico) => ir(os.retornoDeOsId ? `/os/${os.id}/retorno` : `/os/${os.id}/demanda`);
   const assumir = async (os: OrdemServico) => {
     if (previsao.get(os.id)?.mecanicoId !== u.id) { setAssumirFora(os); return; }
     if (await acao.executar(() => iniciarOS(u, os.id, u.id), `OS #${os.numero} iniciada.`)) abrirTrabalho(os);
@@ -90,25 +90,15 @@ export function Operacao({ u }: { u: Usuario }) {
                 const ckOk = !!c && (c.status === 'concluido' || c.status === 'excecao_autorizada');
                 return (
                   <div className="stack">
+                    <div className="strong" style={{ fontSize: 20 }}>{db.clientes.find(x => x.id === minha.clienteId)?.nome}</div>
                     <div className="row"><Placa placa={v.placa} /><b>{v.marca} {v.modelo}</b><span className="muted small">OS #{minha.numero} · início {fmtHora(minha.iniciadaEm)}</span><Cronometro os={minha} grande /></div>
                     <EsquecidaAviso os={minha} />
                     {minha.retorno ? <Alerta tipo="warn"><b>Retorno.</b> Problema relatado: {minha.retorno.problemaRelatado}</Alerta> : <><div className="small muted">{nomeServicos(minha)}</div><div style={{ marginTop: 6 }}><OleoCarter os={minha} grande /></div></>}
-                    {minha.carroDeLoja && <Alerta tipo="info"><b>Carro de loja.</b> Checklist opcional: pode ir direto para a execução.</Alerta>}
                     {pr && <div className="small"><b>{pr.verificados}</b> de {pr.total} itens verificados</div>}
                     {c?.solicitacaoExcecao?.status === 'pendente' && <Alerta tipo="info">Exceção do checklist aguardando a liderança.</Alerta>}
-                    <Btn block carregando={acao.ocupado} onClick={async () => {
-                      // OS iniciada no sistema antigo chega sem checklist: cria antes de abrir.
-                      if (!c && !minha.retornoDeOsId && !minha.carroDeLoja && (await acao.executar(() => garantirChecklist(u, minha.id))) === undefined) return;
-                      ir(rotaTrabalho(minha, ckOk));
-                    }}>
-                      {minha.retornoDeOsId ? 'Abrir atendimento do retorno' : ckOk || minha.carroDeLoja ? 'Executar e finalizar' : pr?.verificados ? 'Continuar checklist' : 'Começar checklist'}
+                    <Btn block onClick={() => ir(minha.retornoDeOsId ? `/os/${minha.id}/retorno` : `/os/${minha.id}/demanda`)} data-abrir-bancada>
+                      {minha.retornoDeOsId ? 'Abrir atendimento do retorno' : ckOk ? 'Executar e finalizar' : pr?.verificados ? 'Continuar o carro' : 'Abrir o carro'}
                     </Btn>
-                    {minha.carroDeLoja && !ckOk && !minha.retornoDeOsId && (
-                      <Btn block variante="sec" carregando={acao.ocupado} onClick={async () => {
-                        if (!c && (await acao.executar(() => garantirChecklist(u, minha.id))) === undefined) return;
-                        ir(`/os/${minha.id}/checklist`);
-                      }}>{pr?.verificados ? 'Continuar checklist (opcional)' : 'Fazer checklist (opcional)'}</Btn>
-                    )}
                     <Btn block variante="sec" onClick={() => setPausar(minha)}>Pausar OS (ex.: aguardando peça)</Btn>
                     <DevolverBotao u={u} os={minha} bloco />
                   </div>
@@ -239,17 +229,18 @@ function AssumirForaSheet({ u, os, onClose, onOk }: { u: Usuario; os: OrdemServi
   const prev = previsaoFila(db).get(os.id)?.mecanicoId;
   const nomePrev = primeiroNome(db.usuarios.find(x => x.id === prev)?.nome);
   const [motivo, setMotivo] = useState('');
+  const livre = pode(u, 'os.sem_justificativa');
   const acao = useAcao();
   return (
     <Sheet titulo={`Assumir OS #${os.numero} fora da vez`} sub={prev ? `Esta OS estava prevista para ${nomePrev}.` : 'Nenhum mecânico estava previsto para esta OS.'} onClose={onClose}
       rodape={<>
         <Btn variante="sec" onClick={onClose}>Cancelar</Btn>
-        <Btn carregando={acao.ocupado} disabled={!motivo.trim()} onClick={async () => { if (await acao.executar(() => iniciarOS(u, os.id, u.id, motivo), `OS #${os.numero} iniciada.`)) { onClose(); onOk(); } }}>Assumir</Btn>
+        <Btn carregando={acao.ocupado} disabled={!livre && !motivo.trim()} onClick={async () => { if (await acao.executar(() => iniciarOS(u, os.id, u.id, motivo), `OS #${os.numero} iniciada.`)) { onClose(); onOk(); } }}>Assumir</Btn>
       </>}>
       <div className="row" style={{ marginBottom: 10 }}>
         {MOTIVOS_FORA.map(m => <button key={m} type="button" className={`chip ${motivo === m ? 'on' : ''}`} onClick={() => setMotivo(m)}>{m}</button>)}
       </div>
-      <Field rotulo="Motivo" obrigatorio dica="Fica no histórico da OS e no painel da liderança." htmlFor="motivo-assumir">
+      <Field rotulo={livre ? 'Motivo (opcional)' : 'Motivo'} obrigatorio={!livre} dica={livre ? 'Direção não precisa justificar: fica no histórico "designado pela direção fora da vez".' : 'Fica no histórico da OS e no painel da liderança.'} htmlFor="motivo-assumir">
         <textarea id="motivo-assumir" className="input" value={motivo} onChange={e => setMotivo(e.target.value)} />
       </Field>
       {acao.erro && <Alerta tipo="crit">{acao.erro}</Alerta>}
@@ -266,6 +257,7 @@ function DesignarSheet({ u, os, onClose }: { u: Usuario; os: OrdemServico; onClo
   const [motivo, setMotivo] = useState('');
   const acao = useAcao();
   const foraDaOrdem = mecId && mecId !== sugerido;
+  const livre = pode(u, 'os.sem_justificativa');
   return (
     <Sheet titulo={`Designar OS #${os.numero}`} sub={doRet ? 'Retorno: o padrão é o mecânico do serviço original.' : 'O padrão é o mecânico previsto na fila.'} onClose={onClose}
       rodape={<>
@@ -279,7 +271,7 @@ function DesignarSheet({ u, os, onClose }: { u: Usuario; os: OrdemServico; onClo
         </select>
       </Field>
       {foraDaOrdem && (
-        <Field rotulo="Motivo para sair da ordem" obrigatorio dica="Fica registrado no histórico da OS e no painel da liderança." htmlFor="motivo-fora">
+        <Field rotulo={livre ? 'Motivo para sair da ordem (opcional)' : 'Motivo para sair da ordem'} obrigatorio={!livre} dica={livre ? 'Direção não precisa justificar: fica no histórico "designado pela direção fora da vez".' : 'Fica registrado no histórico da OS e no painel da liderança.'} htmlFor="motivo-fora">
           <textarea id="motivo-fora" className="input" value={motivo} onChange={e => setMotivo(e.target.value)} />
         </Field>
       )}

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ir } from '../app/nav';
+import { pode } from '../domain/permissions';
 import { finalizarOS, kmAnteriorMaior, pendenciasFinalizacao, type AdicionalInput, type FinalizarInput, type FotoKm, type ProximaInput } from '../data/api';
 import { ADICIONAIS, ehInspecaoCambio, ESTADOS, ORIGEM_LABEL, RECOMENDACAO, RESPOSTA_CLIENTE, SERVICOS, servicoAplicavel, TIPOS_CAMBIO_AUTO } from '../domain/catalogo';
 import { sugerirProxima, textoPrevisto } from '../domain/manutencao';
@@ -136,8 +137,8 @@ export function Execucao({ u, osId }: { u: Usuario; osId: string }) {
         <div className="row"><AjudaBotao u={u} os={os} /><PausarBotao u={u} os={os} /><DevolverBotao u={u} os={os} /></div>
       </div>
 
-      {c && !os.carroDeLoja && c.status !== 'concluido' && c.status !== 'excecao_autorizada' && (
-        <div style={{ marginBottom: 12 }}><Alerta tipo="warn">O checklist precisa estar concluído (ou com exceção autorizada) antes de finalizar. <a href={`#/os/${os.id}/checklist`}>Abrir checklist</a></Alerta></div>
+      {!os.carroDeLoja && !pode(u, 'os.sem_justificativa') && !(c && (c.status === 'concluido' || c.status === 'excecao_autorizada')) && (
+        <div style={{ marginBottom: 12 }} data-aviso-sem-checklist><Alerta tipo="warn"><b>Checklist não feito.</b> A OS fecha normalmente, mas conta como "sem checklist" no seu indicador e o cliente recebe só o relatório do serviço feito. <a href={`#/os/${os.id}/checklist`}>Voltar e fazer o checklist</a></Alerta></div>
       )}
 
       <Card titulo="Serviços executados">

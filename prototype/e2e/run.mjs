@@ -159,6 +159,8 @@ await fluxo('Fluxo 1 — OS completa (abrir → checklist → evidência → fin
   await page.waitForSelector('.sheet #motivo-assumir');
   await preencher('#motivo-assumir', 'Previsto em almoço (teste)');
   await clicar('Assumir', { escopo: '.sheet-foot', exato: true });
+  await aguardarTexto('O que o cliente pediu');
+  await tocar('[data-fazer-checklist]');
   await aguardarTexto('Checklist técnico');
   const fora = (await db()).os.find(o => o.id === ctx.osId).foraDaOrdem;
   if (fora?.motivo !== 'Previsto em almoço (teste)') throw new Error('Motivo de assumir fora da vez não registrado');
@@ -504,7 +506,7 @@ await fluxo('Pausa por peça: mecânico fica livre, outra OS pode ser assumida, 
   await page.evaluate(n => [...document.querySelector(`[data-os="${n}"]`).parentElement.querySelectorAll('button')].find(b => b.textContent.includes('Assumir')).click(), outra.numero);
   await esperar(150);
   if (await page.$('.sheet #motivo-assumir')) { await preencher('#motivo-assumir', 'Teste de pausa'); await clicar('Assumir', { escopo: '.sheet-foot', exato: true }); }
-  await aguardarTexto('Checklist técnico');
+  await aguardarTexto('O que o cliente pediu');
   await ir('/operacao');
   await aguardarTexto('Finalize a atual para retomar');
   // Para liberar o André, a liderança cancela a segunda OS (fica no histórico) e ele retoma a pausada.

@@ -32,6 +32,8 @@ interface Form {
   carroDeLoja?: boolean;
   /** Troca de câmbio com horário marcado (padrão: sim). Passa na frente na fila. */
   cambioAgendado?: boolean;
+  /** Recado do vendedor para o mecânico (aparece na primeira tela da bancada). */
+  recado?: string;
   /** CPF/CNPJ do cliente (câmbio automático: vai no termo de garantia). */
   documento?: string;
   /** "Foi incluído na planilha de vendas?" Nunca vem do rascunho: tem que marcar na hora. */
@@ -114,6 +116,7 @@ export function NovaOS({ u }: { u: Usuario }) {
     naoFazerTesteFreio: (!retorno && f.naoTesteFreio && temFreio) || undefined,
     naoFazerTesteCambio: (!retorno && f.naoTesteCambio && temCambio) || undefined,
     cambioAgendado: (!retorno && temCambio && f.cambioAgendado !== false) || undefined,
+    recado: f.recado?.trim() || undefined,
     planilhaVendas: !retorno && !!f.planilha,
   };
   const pedeDocumento = !retorno && temTermoCambio(entrada.servicos);
@@ -369,6 +372,10 @@ export function NovaOS({ u }: { u: Usuario }) {
         {temFreio && <label className="check"><input type="checkbox" checked={f.naoTesteFreio} onChange={e => set({ naoTesteFreio: e.target.checked })} /><span><b>Fluido de freio: NÃO FAZER TESTE — SÓ EXECUTAR</b><br /><span className="small muted">Aparece em destaque para o mecânico.</span></span></label>}
         {temCambio && <label className="check" data-cambio-agendado><input type="checkbox" checked={f.cambioAgendado !== false} onChange={e => set({ cambioAgendado: e.target.checked })} /><span><b>Câmbio agendado: passa na frente na fila</b><br /><span className="small muted">O cliente marcou horário para o câmbio. Desmarque se ele chegou sem agendar.</span></span></label>}
         {temCambio && <label className="check"><input type="checkbox" checked={f.naoTesteCambio} onChange={e => set({ naoTesteCambio: e.target.checked })} /><span><b>Câmbio: NÃO FAZER TESTE — SÓ EXECUTAR</b><br /><span className="small muted">Aparece em destaque para o mecânico.</span></span></label>}
+        <div className="divider" />
+        <Field rotulo="Recado para o mecânico (opcional)" htmlFor="recado" dica="Aparece em destaque na primeira tela da bancada. Ex.: cliente vai esperar; conferir barulho na roda.">
+          <textarea id="recado" className="input" rows={2} maxLength={400} value={f.recado || ''} onChange={e => set({ recado: e.target.value })} />
+        </Field>
       </Card>
 
       </>}

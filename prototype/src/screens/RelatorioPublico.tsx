@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { obterRelatorioPublico, obterRelatorioPublicoReal, type ResultadoPublico } from '../data/api';
+import { obterRelatorioPublico, obterRelatorioPublicoReal, type ItemPlanoRelatorio, type ResultadoPublico } from '../data/api';
 import { MODO_REAL } from '../data/modo';
 import { ESTADOS, ORIGEM_LABEL, RECOMENDACAO } from '../domain/catalogo';
 import type { EstadoItem } from '../domain/types';
@@ -55,6 +55,8 @@ export function RelatorioPublico({ token }: { token: string }) {
   }
 
   const rel = r.relatorio;
+  // Sem checklist: relatório do atendimento (serviço feito + plano de manutenção), sem a parte de inspeção.
+  const soServico = rel.checklistStatus === 'sem_checklist' && !rel.retorno;
   // Item apontado na inspeção e resolvido nesta mesma visita: aparece como feito, não como recomendação.
   const resolvidos = rel.itens.filter(i => i.feitoNestaVisita).sort((a, b) => ORDEM.indexOf(a.estado) - ORDEM.indexOf(b.estado));
   const recomendacoes = rel.itens.filter(i => (i.estado === 'prioritario' || i.estado === 'atencao') && !i.feitoNestaVisita).sort((a, b) => ORDEM.indexOf(a.estado) - ORDEM.indexOf(b.estado));
@@ -72,8 +74,8 @@ export function RelatorioPublico({ token }: { token: string }) {
       </div>
       <div className="rel" data-estado-link="ok">
         <div style={{ margin: '20px 0 16px' }}>
-          <p className="muted small">{rel.retorno ? 'Atendimento de retorno' : 'Relatório da revisão'} · OS {rel.numero}</p>
-          <h1>Olá{rel.clientePrimeiroNome ? `, ${rel.clientePrimeiroNome}` : ''}! Veja como está o seu {rel.veiculo.modelo}.</h1>
+          <p className="muted small">{rel.retorno ? 'Atendimento de retorno' : soServico ? 'Relatório do atendimento' : 'Relatório da revisão'} · OS {rel.numero}</p>
+          <h1>Olá{rel.clientePrimeiroNome ? `, ${rel.clientePrimeiroNome}` : ''}! {soServico ? `Veja o que fizemos no seu ${rel.veiculo.modelo}.` : `Veja como está o seu ${rel.veiculo.modelo}.`}</h1>
           <div className="row" style={{ marginTop: 10 }}>
             <span className="plate">{rel.veiculo.placa}</span>
             <span className="small">{rel.veiculo.marca} {rel.veiculo.modelo} {rel.veiculo.ano} · {rel.veiculo.motor}</span>
@@ -100,7 +102,7 @@ export function RelatorioPublico({ token }: { token: string }) {
           </section>
         )}
 
-        {!rel.retorno && <div className={`grid ${resolvidos.length ? 'k4' : 'k3'}`} style={{ marginBottom: 16 }}>
+        {!rel.retorno && !soServico && <div className={`grid ${resolvidos.length ? 'k4' : 'k3'}`} style={{ marginBottom: 16 }}>
           <div className="kpi"><div className="lbl">Itens inspecionados</div><div className="val">{rel.itens.length}</div></div>
           {resolvidos.length > 0 && <div className="kpi" data-kpi-resolvidos><div className="lbl">Resolvidos nesta visita</div><div className="val" style={{ color: 'var(--ok)' }}>{resolvidos.length}</div></div>}
           <div className="kpi"><div className="lbl">Com recomendação</div><div className="val" style={{ color: recomendacoes.length ? 'var(--warn)' : undefined }}>{recomendacoes.length}</div></div>
@@ -159,8 +161,8 @@ export function RelatorioPublico({ token }: { token: string }) {
           </section>
         )}
 
-        {rel.servicos.length > 0 && !rel.retorno && <section className="card" style={{ marginBottom: 12 }}>
-          <h2 style={{ marginBottom: 6 }}>Serviços realizados</h2>
+        {rel.servicos.length > 0 && !rel.retorno && <section className="card" style={{ marginBottom: 12 }} data-secao="servicos">
+          <h2 style={{ marginBottom: 6 }}>{soServico ? 'O que fizemos hoje' : 'Serviços realizados'}</h2>
           {rel.servicos.map(s => <div key={s.nome} className="rel-item"><span style={{ color: 'var(--ok)', fontWeight: 800 }} aria-hidden>✓</span><div><b>{s.nome}</b>{s.detalhe && <div className="small muted">{s.detalhe}</div>}
             {resolvidosPor(s.nome).length > 0 && <div className="small" style={{ color: 'var(--ok)' }}>Resolveu o que a inspeção apontou: {resolvidosPor(s.nome).join(', ')}</div>}</div></div>)}
         </section>}
@@ -172,7 +174,7 @@ export function RelatorioPublico({ token }: { token: string }) {
           </section>
         )}
 
-        {rel.proximas.length > 0 && (
+        {rel.proximas.length > 0 && !soServico && (
           <section className="card" style={{ marginBottom: 12 }}>
             <h2 style={{ marginBottom: 6 }}>Próximas manutenções</h2>
             {rel.proximas.map((p, k) => (
@@ -193,8 +195,39 @@ export function RelatorioPublico({ token }: { token: string }) {
           </section>
         )}
 
+        {rel.plano && rel.plano.length > 0 && <PlanoManutencao plano={rel.plano} titulo={soServico ? 'Próximas manutenções' : 'Plano de manutenção'} />}
+
         <p className="tiny muted" style={{ textAlign: 'center', marginTop: 20 }}>Master Óleo · Relatório gerado pela equipe técnica. Este link é pessoal; não compartilhe se não quiser que outras pessoas vejam as informações do seu veículo.</p>
       </div>
     </div>
+  );
+}
+
+const intervalo = (p: ItemPlanoRelatorio) => [p.km ? fmtKm(p.km) : p.id === 'oleo' ? 'km conforme o óleo aplicado' : null, p.meses ? (p.meses % 12 === 0 ? `${p.meses / 12} ${p.meses === 12 ? 'ano' : 'anos'}` : `${p.meses} meses`) : null].filter(Boolean).join(' ou ');
+
+function PlanoManutencao({ plano, titulo }: { plano: ItemPlanoRelatorio[]; titulo: string }) {
+  return (
+    <section className="card" style={{ marginBottom: 12 }} data-secao="plano">
+      <h2 style={{ marginBottom: 2 }}>{titulo}</h2>
+      <p className="small muted" style={{ marginBottom: 6 }}>O que vier primeiro: km ou data.</p>
+      {plano.map(p => (
+        <div key={p.id} className="rel-item" data-plano={p.id} data-situacao={p.situacao}>
+          <div className="grow">
+            <div className="row between" style={{ alignItems: 'flex-start' }}>
+              <b>{p.nome}</b>
+              {p.situacao === 'vencido' && <Badge tom="critico">Vencido</Badge>}
+              {p.situacao === 'sem_registro' && <Badge tom="atencao">Sem registro: verificar</Badge>}
+              {p.situacao === 'hoje' && <Badge tom="ok" icone="✓">Feito hoje</Badge>}
+            </div>
+            {(p.situacao === 'hoje' || p.situacao === 'em_dia') && (p.kmPrevisto || p.dataPrevista) && (
+              <div className="small">Próxima: <b>{[p.kmPrevisto ? fmtKm(p.kmPrevisto) : null, p.dataPrevista ? fmtData(p.dataPrevista) : null].filter(Boolean).join(' ou ')}</b></div>
+            )}
+            {p.situacao === 'vencido' && <div className="small">Último registro aqui: {[p.ultimaKm ? fmtKm(p.ultimaKm) : null, p.ultimaData ? fmtData(p.ultimaData) : null].filter(Boolean).join(' · ')}</div>}
+            {intervalo(p) && <div className="tiny muted">A cada {intervalo(p)}</div>}
+          </div>
+        </div>
+      ))}
+      <p className="tiny muted" style={{ marginTop: 8 }}>Prazos de referência da Master Óleo. Siga também o manual do seu veículo.</p>
+    </section>
   );
 }
