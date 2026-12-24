@@ -226,6 +226,17 @@ try {
   const relDoc = (await lerDoc(`relatorios/${sh.token}`)).relatorio;
   ok(relDoc.fotos?.length > 0 && relDoc.fotos.every(f => f.url.startsWith('data:image/jpeg')), 'Fotos vão dentro do relatório do cliente (abre sem login)');
   await foto(cliente, '06-relatorio-cliente');
+  const aberturas = async () => (await listar('aberturasRelatorio')).filter(x => x.token === sh.token).length;
+  await new Promise(r => setTimeout(r, 1500));
+  ok(await aberturas() === 1, 'Abertura do link pelo cliente registrada (só token e hora)');
+  await cliente.reload(); await ate(cliente, 'ABC-1234'); await new Promise(r => setTimeout(r, 1000));
+  ok(await aberturas() === 1, 'Recarregar a página não conta de novo');
+  await vend.goto(NOVO + `#/r/${sh.token}`); await ate(vend, 'ABC-1234'); await new Promise(r => setTimeout(r, 1000));
+  ok(await aberturas() === 1, 'Equipe logada abrindo o link não conta como cliente');
+  await vend.goto(NOVO + `#/os/${fim.id}?aba=relatorio`); await ate(vend, 'OS #7006');
+  await vend.evaluate(() => [...document.querySelectorAll('button, [role=tab]')].find(x => x.textContent.trim() === 'Relatório do cliente')?.click());
+  await ate(vend, '1 acesso(s)');
+  ok(true, 'Vendedor vê que o cliente abriu o link');
   await cliente.goto(NOVO + '#/r/7006'); await ate(cliente, 'Este link não está disponível');
   const relAtual = await lerDoc(`relatorios/${sh.token}`);
   await gravarDoc(`relatorios/${sh.token}`, { ...relAtual, expiraEm: new Date(Date.now() - 864e5).toISOString() });

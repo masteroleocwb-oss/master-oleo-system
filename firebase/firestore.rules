@@ -113,6 +113,16 @@ service cloud.firestore {
         || resource.data.get('expiraTs', null) == null || resource.data.expiraTs > request.time;
       allow create, update: if ativo();
     }
+    // Abertura do link pelo cliente: a página (sem login) só acrescenta {token, em}; nada do cliente é gravado.
+    // O token tem que ser de um relatório que existe. A equipe lê para contar; ninguém edita nem apaga.
+    match /aberturasRelatorio/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['token', 'em'])
+        && request.resource.data.token is string
+        && request.resource.data.token.matches('^[A-Za-z0-9_-]{16,64}$')
+        && request.resource.data.em == request.time
+        && exists(/databases/$(database)/documents/relatorios/$(request.resource.data.token));
+      allow read: if ativo();
+    }
 
     // Registro de acessos: só se acrescenta; ninguém edita nem apaga. A direção lê.
     match /acessos/{id} {

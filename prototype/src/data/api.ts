@@ -1570,13 +1570,25 @@ definirProjetor((d, osId) => { const os = d.os.find(o => o.id === osId); return 
 
 /** Relatório pelo link na base real: lê a cópia restrita gravada quando o link foi gerado (sem login). */
 export async function obterRelatorioPublicoReal(token: string): Promise<ResultadoPublico> {
-  const { lerRelatorio } = await import('./nuvem');
+  const { lerRelatorio, registrarAbertura } = await import('./nuvem');
   const r = await lerRelatorio(token);
   if (r === 'vencido') return { estado: 'expirado' };
   if (!r || !r.relatorio) return { estado: r?.revogadoEm ? 'revogado' : 'indisponivel' };
   const est = estadoLink({ revogadoEm: r.revogadoEm || undefined, expiraEm: r.expiraEm || undefined });
   if (est === 'expirado') return { estado: 'expirado', placa: (r.relatorio as RelatorioPublico).veiculo?.placa };
-  return est === 'ativo' ? { estado: 'ok', relatorio: r.relatorio as RelatorioPublico } : { estado: est };
+  if (est !== 'ativo') return { estado: est };
+  void registrarAbertura(token);
+  return { estado: 'ok', relatorio: r.relatorio as RelatorioPublico };
+}
+
+/** Funil do relatório no período: OS concluídas → com link → abertas pelo cliente (ao menos uma vez). */
+export function funilRelatorio(d: Pick<DB, 'os' | 'compartilhamentos'>, de: string, ate: string) {
+  const concluidas = d.os.filter(o => o.status === 'concluido' && !o.retornoDeOsId && o.concluidaEm && o.concluidaEm >= de && o.concluidaEm < ate);
+  const links = new Map<string, number>();
+  for (const s of d.compartilhamentos) links.set(s.osId, (links.get(s.osId) || 0) + (s.acessos || 0));
+  const comLink = concluidas.filter(o => links.has(o.id));
+  const abertas = comLink.filter(o => (links.get(o.id) || 0) > 0);
+  return { concluidas: concluidas.length, comLink: comLink.length, abertas: abertas.length };
 }
 
 export const nomeDe = (d: DB, id?: string) => d.usuarios.find(x => x.id === id)?.nome || (id === 'sistema' ? 'Sistema' : id || '—');

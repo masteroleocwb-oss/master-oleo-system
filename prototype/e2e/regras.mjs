@@ -3,7 +3,7 @@
 // Uso: emuladores rodando com as regras do repositório; depois `node e2e/regras.mjs`.
 import { initializeApp, deleteApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInWithEmailAndPassword } from 'firebase/auth';
-import { connectFirestoreEmulator, deleteDoc, doc, getDoc, getFirestore, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 import { connectStorageEmulator, deleteObject, getStorage, ref, uploadBytes } from 'firebase/storage';
 
 const P = 'masteroleo-1ed99';
@@ -108,6 +108,19 @@ await como(null, async db => {
   await conferir('link inexistente responde "não existe"', true, () => ler('tokeninexistente0000'));
   await conferir('link antigo (sem data no banco) continua abrindo', true, () => ler('tokenantigo000000000'));
   await conferir('sem login NÃO lê OS', false, () => getDoc(doc(db, 'orders/fila')));
+  const abrir = dados => addDoc(collection(db, 'aberturasRelatorio'), dados);
+  await conferir('cliente registra abertura do link', true, () => abrir({ token: 'tokenvalido000000000', em: serverTimestamp() }));
+  await conferir('abertura NÃO aceita outros dados', false, () => abrir({ token: 'tokenvalido000000000', em: serverTimestamp(), telefone: '41999999999' }));
+  await conferir('abertura NÃO aceita token inexistente', false, () => abrir({ token: 'tokeninexistente0000', em: serverTimestamp() }));
+  await conferir('abertura NÃO aceita hora inventada', false, () => abrir({ token: 'tokenvalido000000000', em: Timestamp.fromDate(new Date('2020-01-01')) }));
+  await conferir('sem login NÃO lista aberturas', false, () => getDocs(collection(db, 'aberturasRelatorio')));
+});
+
+await como('vend@teste.dev', async db => {
+  await conferir('equipe lê as aberturas', true, () => getDocs(collection(db, 'aberturasRelatorio')));
+  const [primeira] = (await getDocs(collection(db, 'aberturasRelatorio'))).docs;
+  await conferir('ninguém apaga abertura', false, () => deleteDoc(primeira.ref));
+  await conferir('ninguém edita abertura', false, () => updateDoc(primeira.ref, { token: 'tokenvencido00000000' }));
 });
 
 console.log(falhas ? `\n${falhas} falha(s).` : '\nRegras conferidas.');

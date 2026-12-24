@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ir } from '../app/nav';
-import { acaoOcorrencia, auditarChecklist, concluirPlanoAcao, declararDiaExcecao, decidirExcecao, nomeDe, registrarOcorrencia, registrarPlanoAcao, fatorUpsellPara, valoresOS } from '../data/api';
+import { acaoOcorrencia, auditarChecklist, concluirPlanoAcao, declararDiaExcecao, decidirExcecao, nomeDe, registrarOcorrencia, registrarPlanoAcao, fatorUpsellPara, funilRelatorio, valoresOS } from '../data/api';
 import { AjustarUpsellSheet } from './AjustarUpsell';
 import { MetaItensPainel } from './MetaItens';
 import { MODO_REAL } from '../data/modo';
@@ -132,6 +132,7 @@ function Visao({ u }: { u: Usuario }) {
         <Kpi rotulo="Hoje: aguardando / em andamento" valor={`${p.aguardando.length} / ${p.andamento.length}`} />
         <Kpi rotulo="Hoje: concluídas" valor={p.concluidasHoje.length} />
       </div>
+      <FunilRelatorio />
       <div className="section-title">Pendências da liderança</div>
       {pend.length === 0 ? <Card><Empty titulo="Nada pendente." /></Card> : (
         <div className="list">
@@ -149,6 +150,36 @@ function Visao({ u }: { u: Usuario }) {
         <p className="tiny muted">Volume e faturamento não aparecem neste ranking de propósito: qualidade da inspeção primeiro.</p>
       </Card>
     </div>
+  );
+}
+
+/** Aberturas do link pelo cliente passaram a ser registradas nesta data (antes não havia registro). */
+const ABERTURAS_DESDE = '2026-12-24';
+
+function FunilRelatorio() {
+  const db = useDB();
+  const [mes, setMes] = useState(mesKey(agoraISO()));
+  const de = `${mes}-01T00:00:00.000Z`;
+  const [a, m] = mes.split('-').map(Number);
+  const ate = new Date(Date.UTC(m === 12 ? a + 1 : a, m === 12 ? 0 : m, 1)).toISOString();
+  const f = funilRelatorio(db, de, ate);
+  const pct = (x: number, base: number) => base ? `${Math.round((x / base) * 100)}%` : '—';
+  const meses = [0, 1, 2].map(i => { const x = new Date(); x.setUTCDate(1); x.setUTCMonth(x.getUTCMonth() - i); return mesKey(x.toISOString()); });
+  return (
+    <>
+      <div className="section-title">Relatório do cliente</div>
+      <Card acao={<select className="input" style={{ width: 'auto' }} aria-label="Mês do funil" value={mes} onChange={e => setMes(e.target.value)}>{meses.map(x => <option key={x} value={x}>{fmtMes(x)}</option>)}</select>}>
+        <div className="grid k3" data-funil-relatorio>
+          <Kpi rotulo="OS concluídas" valor={f.concluidas} dica="Sem contar retornos" />
+          <Kpi rotulo="Com link do relatório" valor={f.comLink} dica={pct(f.comLink, f.concluidas)} />
+          <Kpi rotulo="Abertas pelo cliente" valor={f.abertas} dica={`${pct(f.abertas, f.comLink)} dos links`} />
+        </div>
+        <p className="tiny muted" style={{ marginTop: 8 }}>
+          O envio ao cliente é feito pela Julia. "Abertas" conta o cliente que entrou no link ao menos uma vez (a equipe logada abrindo pelo sistema não conta).
+          Aberturas registradas a partir de {fmtData(ABERTURAS_DESDE + 'T12:00:00.000Z')}: links abertos antes disso não aparecem.
+        </p>
+      </Card>
+    </>
   );
 }
 

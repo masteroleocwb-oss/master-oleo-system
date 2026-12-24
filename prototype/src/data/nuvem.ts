@@ -100,6 +100,8 @@ const raw = {
   usuarios: new Map<string, DocumentData>(),
   global: {} as DocumentData,
   acessos: [] as RegistroAcesso[],
+  /** Aberturas do link pelo cliente, por token: quantas e a última. */
+  aberturas: new Map<string, { n: number; ultima: string }>(),
   col: Object.fromEntries(CHAVES.map(c => [c, new Map<string, unknown>()])) as Record<ChaveCol, Map<string, unknown>>,
 };
 const carregou = { orders: false, usuarios: false, global: false };
@@ -190,7 +192,10 @@ function montarDB(): DB {
     usuarios: [...reais, ...nomes.semConta.values()],
     clientes, veiculos, os,
     checklists: lista('checklists'), evidencias: lista('evidencias'), oportunidades: lista('oportunidades'), manutencoes: lista('manutencoes'),
-    compartilhamentos: lista('compartilhamentos'), metas: lista('metas').filter(m => (m as { tipo?: string }).tipo !== 'itens_mes'),
+    compartilhamentos: lista('compartilhamentos').map(s => {
+      const a = raw.aberturas.get(s.token);
+      return a ? { ...s, acessos: a.n, ultimoAcessoEm: a.ultima } : { ...s, acessos: 0 };
+    }), metas: lista('metas').filter(m => (m as { tipo?: string }).tipo !== 'itens_mes'),
     metasItens: lista('metasItens').filter(m => m.tipo === 'itens_mes'), politicas: lista('politicas'), ocorrencias: lista('ocorrencias'),
     auditorias: lista('auditorias'), planosAcao: lista('planosAcao'), diasExcecao: lista('diasExcecao'), fechamentos: lista('fechamentos'),
     eventos: lista('eventos').sort((a, b) => a.em.localeCompare(b.em)),
@@ -253,6 +258,7 @@ async function aoMudarLogin(u: User | null) {
     if (!carregou.usuarios) {
       carregou.usuarios = true;
       if (raw.usuarios.get(u.uid)?.perfil === 'direcao') assinarAcessos();
+      if (raw.usuarios.get(u.uid)?.perfil !== 'mecanico') assinarAberturas();
       carregarAntigas(u.uid);
     }
     agendar();
@@ -384,6 +390,29 @@ async function buscarPlacasAbertas() {
       agendar();
     } catch (e) { console.warn('Inspeções anteriores da placa indisponíveis', e); }
   }
+}
+
+function assinarAberturas() {
+  assinaturas.push(onSnapshot(collection(fs, 'aberturasRelatorio'), s => {
+    const m = new Map<string, { n: number; ultima: string }>();
+    s.docs.forEach(d => {
+      const a = d.data(); const em = isoDe(a.em); const t = String(a.token || '');
+      const x = m.get(t) || { n: 0, ultima: '' };
+      m.set(t, { n: x.n + 1, ultima: em > x.ultima ? em : x.ultima });
+    });
+    raw.aberturas = m;
+    agendar();
+  }, e => console.warn('Aberturas dos links indisponíveis', e)));
+}
+
+/** Cliente abriu o link: grava só o token e a hora. Equipe logada abrindo pelo sistema não conta; uma vez por aba. */
+export async function registrarAbertura(token: string) {
+  iniciar();
+  if (auth.currentUser) return;
+  const chave = `mo-aberto:${token}`;
+  try { if (sessionStorage.getItem(chave)) return; sessionStorage.setItem(chave, '1'); } catch { /* sem sessionStorage: grava mesmo assim */ }
+  try { await addDoc(collection(fs, 'aberturasRelatorio'), { token, em: serverTimestamp() }); }
+  catch (e) { console.warn('Não registrou a abertura do link', e); }
 }
 
 function assinarAcessos() {
