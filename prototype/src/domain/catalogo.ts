@@ -233,17 +233,17 @@ export const MOTIVO_PAUSA: Record<'peca' | 'aprovacao_cliente' | 'outro', string
  * Óleo do motor usa o intervalo escolhido na OS (5, 7 ou 10 mil km) e 6 meses.
  * `soComHistorico`: só aparece se o carro já fez o serviço com a gente (nem todo carro tem diferencial).
  */
-export interface ItemPlano { id: string; nome: string; servicos: ServicoKey[]; km?: number; meses?: number; marca?: RegExp; cambio?: 'manual' | 'automatico'; soComHistorico?: boolean; oleo?: boolean }
+export interface ItemPlano { id: string; nome: string; servicos: ServicoKey[]; km?: number; meses?: number; marca?: RegExp; cambio?: 'manual' | 'automatico'; soComHistorico?: boolean; oleo?: boolean; /** Item do checklist que inspeciona isto. */ item?: string }
 export const PLANO_MANUTENCAO: ItemPlano[] = [
-  { id: 'oleo', nome: 'Óleo do motor e filtro de óleo', servicos: ['oleoMotor'], meses: 6, oleo: true },
-  { id: 'arMotor', nome: 'Filtro de ar do motor', servicos: ['arMotor'], km: 20000 },
-  { id: 'arCondicionado', nome: 'Filtro do ar-condicionado', servicos: ['arCondicionado'], km: 20000 },
-  { id: 'filtroCombustivel', nome: 'Filtro de combustível', servicos: ['filtroCombustivel'], km: 20000 },
-  { id: 'fluidoFreio', nome: 'Fluido de freio', servicos: ['fluidoFreio'], km: 40000, meses: 24 },
-  { id: 'aditivoRadiador', nome: 'Aditivo do radiador', servicos: ['aditivo'], marca: /radiador|arrefec/i, km: 40000, meses: 24 },
-  { id: 'cambioManual', nome: 'Óleo do câmbio manual', servicos: ['cambioManual'], km: 80000, cambio: 'manual' },
-  { id: 'cambioAutomatico', nome: 'Fluido do câmbio automático', servicos: ['cambioAutomatico'], km: 40000, cambio: 'automatico' },
-  { id: 'diferenciais', nome: 'Óleo dos diferenciais e da caixa de transferência', servicos: ['difDianteiro', 'difTraseiro', 'caixaTransferencia'], km: 40000, soComHistorico: true },
-  { id: 'palhetas', nome: 'Palhetas do limpador', servicos: ['palhetas'], meses: 12 },
+  { id: 'oleo', item: 'oleo_motor', nome: 'Óleo do motor e filtro de óleo', servicos: ['oleoMotor'], meses: 6, oleo: true },
+  { id: 'arMotor', item: 'filtro_ar_motor', nome: 'Filtro de ar do motor', servicos: ['arMotor'], km: 20000 },
+  { id: 'arCondicionado', item: 'filtro_cabine', nome: 'Filtro do ar-condicionado', servicos: ['arCondicionado'], km: 20000 },
+  { id: 'filtroCombustivel', item: 'filtro_combustivel', nome: 'Filtro de combustível', servicos: ['filtroCombustivel'], km: 20000 },
+  { id: 'fluidoFreio', item: 'fluido_freio', nome: 'Fluido de freio', servicos: ['fluidoFreio'], km: 40000, meses: 24 },
+  { id: 'aditivoRadiador', item: 'arrefecimento', nome: 'Aditivo do radiador', servicos: ['aditivo'], marca: /radiador|arrefec/i, km: 40000, meses: 24 },
+  { id: 'cambioManual', item: 'oleo_cambio_manual', nome: 'Óleo do câmbio manual', servicos: ['cambioManual'], km: 80000, cambio: 'manual' },
+  { id: 'cambioAutomatico', item: 'fluido_cambio', nome: 'Fluido do câmbio automático', servicos: ['cambioAutomatico'], km: 40000, cambio: 'automatico' },
+  { id: 'diferenciais', item: 'diferencial', nome: 'Óleo dos diferenciais e da caixa de transferência', servicos: ['difDianteiro', 'difTraseiro', 'caixaTransferencia'], km: 40000, soComHistorico: true },
+  { id: 'palhetas', item: 'palhetas', nome: 'Palhetas do limpador', servicos: ['palhetas'], meses: 12 },
   { id: 'higienizacaoAC', nome: 'Higienização do ar-condicionado', servicos: ['higienizacaoAC'], meses: 12 },
 ];

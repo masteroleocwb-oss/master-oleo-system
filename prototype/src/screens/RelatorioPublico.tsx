@@ -218,6 +218,8 @@ function PlanoManutencao({ plano, titulo }: { plano: ItemPlanoRelatorio[]; titul
               {p.situacao === 'vencido' && <Badge tom="critico">Vencido</Badge>}
               {p.situacao === 'sem_registro' && <Badge tom="atencao">Sem registro: verificar</Badge>}
               {p.situacao === 'hoje' && <Badge tom="ok" icone="✓">Feito hoje</Badge>}
+              {p.situacao === 'verificado' && <Badge tom="ok">Verificado hoje: bom estado</Badge>}
+              {p.situacao === 'atencao' && <Badge tom="atencao">Atenção: veja a recomendação</Badge>}
             </div>
             {(p.situacao === 'hoje' || p.situacao === 'em_dia') && (p.kmPrevisto || p.dataPrevista) && (
               <div className="small">Próxima: <b>{[p.kmPrevisto ? fmtKm(p.kmPrevisto) : null, p.dataPrevista ? fmtData(p.dataPrevista) : null].filter(Boolean).join(' ou ')}</b></div>

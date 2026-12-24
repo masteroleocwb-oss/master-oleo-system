@@ -882,3 +882,16 @@ describe('checklist opcional, demanda e direção sem justificativa', () => {
     expect(getDB().os.find(o => o.id === os.id)!.foraDaOrdem?.motivo).toBe('Designado pela direção fora da vez');
   });
 });
+
+describe('plano de manutenção com o checklist de hoje', () => {
+  it('bom estado tira o "sem registro"; atenção vira destaque; feito hoje continua', async () => {
+    const { planoManutencao } = await import('./api');
+    const os = { id: 'x', veiculoId: 'vx', status: 'concluido', km: 50000, concluidaEm: '2026-12-20T12:00:00.000Z', abertaEm: '2026-12-20T11:00:00.000Z',
+      servicos: [{ key: 'oleoMotor', executado: true, intervaloKm: 10000, origem: 'balcao' }] } as never;
+    const plano = planoManutencao({ os: [os] }, os, { id: 'vx', cambio: 'manual' }, { filtro_ar_motor: 'ok', fluido_freio: 'atencao', oleo_motor: 'ok' });
+    expect(plano.find(p => p.id === 'oleo')?.situacao).toBe('hoje');
+    expect(plano.find(p => p.id === 'arMotor')?.situacao).toBe('verificado');
+    expect(plano.find(p => p.id === 'fluidoFreio')?.situacao).toBe('atencao');
+    expect(plano.find(p => p.id === 'palhetas')?.situacao).toBe('sem_registro');
+  });
+});

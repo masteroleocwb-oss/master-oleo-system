@@ -1027,14 +1027,15 @@ export const estadoLink = (sh: { revogadoEm?: string; expiraEm?: string }) =>
 
 export interface ItemPlanoRelatorio {
   id: string; nome: string; km?: number; meses?: number;
-  situacao: 'hoje' | 'em_dia' | 'vencido' | 'sem_registro';
+  /** verificado = sem registro ou vencido aqui, mas o mecânico viu em bom estado hoje; atencao = checklist de hoje marcou atenção/prioritário. */
+  situacao: 'hoje' | 'em_dia' | 'vencido' | 'sem_registro' | 'verificado' | 'atencao';
   kmPrevisto?: number; dataPrevista?: string; ultimaKm?: number; ultimaData?: string;
 }
 
 const somaMeses = (iso: string, meses: number) => { const x = new Date(iso); x.setUTCMonth(x.getUTCMonth() + meses); return x.toISOString(); };
 
 /** Próximas manutenções pelo plano fixo: a partir da última vez que cada serviço foi feito neste carro (até esta OS). */
-export function planoManutencao(d: Pick<DB, 'os'>, os: OrdemServico, v: Pick<Veiculo, 'id' | 'cambio'>): ItemPlanoRelatorio[] {
+export function planoManutencao(d: Pick<DB, 'os'>, os: OrdemServico, v: Pick<Veiculo, 'id' | 'cambio'>, inspecao: Record<string, EstadoItem> = {}): ItemPlanoRelatorio[] {
   const ate = os.concluidaEm || os.abertaEm;
   const kmHoje = os.km;
   const historico = d.os.filter(o => o.veiculoId === v.id && (o.status === 'concluido' || o.id === os.id) && (o.concluidaEm || o.abertaEm) <= ate)
@@ -1046,13 +1047,17 @@ export function planoManutencao(d: Pick<DB, 'os'>, os: OrdemServico, v: Pick<Vei
     const ultima = historico.find(o => fez(o));
     if (!ultima && (it.soComHistorico || (it.cambio && !v.cambio))) continue;
     const km = it.oleo ? fez(ultima || os)?.intervaloKm : it.km;
-    if (!ultima) { out.push({ id: it.id, nome: it.nome, km, meses: it.meses, situacao: 'sem_registro' }); continue; }
+    // O checklist de hoje vale mais que a falta de registro: bom estado tira o "verificar"; atenção vira destaque.
+    const visto = it.item ? inspecao[it.item] : undefined;
+    const peloChecklist = (s: ItemPlanoRelatorio['situacao']): ItemPlanoRelatorio['situacao'] =>
+      s === 'hoje' ? s : visto === 'atencao' || visto === 'prioritario' ? 'atencao' : visto === 'ok' && (s === 'sem_registro' || s === 'vencido') ? 'verificado' : s;
+    if (!ultima) { out.push({ id: it.id, nome: it.nome, km, meses: it.meses, situacao: peloChecklist('sem_registro') }); continue; }
     const base = ultima.concluidaEm || ultima.abertaEm;
     const kmPrevisto = km && ultima.km ? ultima.km + km : undefined;
     const dataPrevista = it.meses ? somaMeses(base, it.meses) : undefined;
     const vencido = ultima.id !== os.id && ((kmPrevisto != null && kmHoje != null && kmHoje >= kmPrevisto) || (dataPrevista != null && ate >= dataPrevista));
     out.push({ id: it.id, nome: it.nome, km, meses: it.meses, kmPrevisto, dataPrevista, ultimaKm: ultima.km, ultimaData: base,
-      situacao: ultima.id === os.id ? 'hoje' : vencido ? 'vencido' : 'em_dia' });
+      situacao: peloChecklist(ultima.id === os.id ? 'hoje' : vencido ? 'vencido' : 'em_dia') });
   }
   return out;
 }
@@ -1257,6 +1262,11 @@ export function projetarRelatorio(d: DB, os: OrdemServico): RelatorioPublico {
   const fotos = visiveis.filter(e => e.itemDefId !== 'retorno')
     .map(e => ({ url: e.url, legenda: e.legenda || '', item: c?.defs.find(x => x.id === e.itemDefId)?.nome || '', demo: e.demo }));
   const fotoRet = (etapa: 'antes' | 'depois') => visiveis.filter(e => e.itemDefId === 'retorno' && e.etapa === etapa).map(e => ({ url: e.url, legenda: e.legenda || '', demo: e.demo }));
+  const plano = os.retornoDeOsId ? undefined
+    : planoManutencao(d, os, v, c && ckValido ? Object.fromEntries(c.defs.map(df => [df.id, c.itens[df.id].estado])) : {});
+  // Previsão por regra de um serviço que o plano já mostra sai da lista antiga (evita o óleo duas vezes com prazos diferentes).
+  // Recomendação do mecânico (com estado do item) continua.
+  const noPlano = new Set((plano || []).flatMap(p => PLANO_MANUTENCAO.find(x => x.id === p.id)?.servicos || []));
   const ultimaAlteracao = c ? Object.values(c.itens).flatMap(i => i.historico.map(h => h.em)).filter(em => os.concluidaEm && em > os.concluidaEm).sort().at(-1) : undefined;
   return {
     numero: os.numero,
@@ -1275,14 +1285,14 @@ export function projetarRelatorio(d: DB, os: OrdemServico): RelatorioPublico {
     proximas: [
       ...recomendacoesAbertas(d, v.id).filter(r => r.m.osOrigemId !== os.id && r.m.registradoEm <= (os.concluidaEm || os.abertaEm)).map(r => r.m),
       ...d.manutencoes.filter(m => m.osOrigemId === os.id && !m.concluidaPorOsId),
-    ].sort((a, b) => ordemProxima(a) - ordemProxima(b)).map(m => {
+    ].filter(m => !(m.servicoKey && noPlano.has(m.servicoKey) && !m.estadoItem)).sort((a, b) => ordemProxima(a) - ordemProxima(b)).map(m => {
       const sit = situacaoRecomendacao(d, m);
       return {
         descricao: m.descricao, kmPrevisto: m.kmPrevisto, dataPrevista: m.dataPrevista, origem: m.origem, estadoItem: m.estadoItem,
         clienteAdiou: sit === 'recusada' || sit === 'avaliar_depois', desde: m.osOrigemId !== os.id ? m.registradoEm : undefined,
       };
     }),
-    plano: os.retornoDeOsId ? undefined : planoManutencao(d, os, v),
+    plano,
     // Diagnóstico interno e a classificação "relação com o serviço anterior" não saem para o cliente.
     ...(os.retorno ? { retorno: { problema: os.retorno.problemaRelatado, solucao: os.retorno.solucao || '', aviso: os.retorno.avisoCliente || '', antes: fotoRet('antes'), depois: fotoRet('depois') } } : {}),
   };
