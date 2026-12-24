@@ -217,8 +217,9 @@ export const TIPOS_CAMBIO_AUTO: Record<TipoCambioAuto, { rotulo: string; km: num
   dualogic: { rotulo: 'Dualogic', km: 50000 },
 };
 
+/** Câmbio automático: fluido, inspeção e flush. Câmbio manual: óleo do manual. Câmbio não informado: mostra tudo. */
 export const servicoAplicavel = (k: ServicoKey, cambio?: 'manual' | 'automatico') =>
-  !cambio || !((k === 'cambioManual' && cambio === 'automatico') || ((k === 'cambioAutomatico' || k === 'inspecaoCambio') && cambio === 'manual'));
+  !cambio || !((k === 'cambioManual' && cambio === 'automatico') || ((k === 'cambioAutomatico' || k === 'inspecaoCambio' || k === 'flush') && cambio === 'manual'));
 
 export const MOTIVO_PAUSA: Record<'peca' | 'aprovacao_cliente' | 'outro', string> = {
   peca: 'Aguardando peça',

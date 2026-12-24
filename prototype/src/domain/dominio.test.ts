@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { servicoAplicavel } from './catalogo';
 import { CATALOGO_INICIAL, REGRAS_INICIAIS, servicoResolveItem, TIPOS_CAMBIO_AUTO } from './catalogo';
 import { aprendidoPeloSistema, naoSeAplicaAprendido, novoChecklist, pendenciasParaConcluir, registrarItem, validarItem } from './checklist';
 import { aprovarVersao, calcularProposta, calcularVigente, descontoChecklist, proporVersao, scoreExecucao, transicaoOcorrencia, versaoEm } from './gestao';
@@ -254,5 +255,13 @@ describe('item resolvido na visita', () => {
     expect(servicoResolveItem({ key: 'cambioAutomatico' }, CATALOGO_INICIAL.find(d => d.id === 'fluido_cambio')!)).toBe(true);
     expect(servicoResolveItem({ key: 'trocadorCalor' }, CATALOGO_INICIAL.find(d => d.id === 'trocador_calor')!)).toBe(true);
     expect(servicoResolveItem({ key: 'militec' }, CATALOGO_INICIAL.find(d => d.id === 'oleo_motor')!)).toBe(false);
+  });
+});
+
+describe('flush de câmbio', () => {
+  it('só aparece para câmbio automático (ou câmbio não informado)', () => {
+    expect(servicoAplicavel('flush', 'automatico')).toBe(true);
+    expect(servicoAplicavel('flush', 'manual')).toBe(false);
+    expect(servicoAplicavel('flush', undefined)).toBe(true);
   });
 });
